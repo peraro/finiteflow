@@ -514,17 +514,21 @@ namespace fflow {
 
     // First compute the univariate polynomials from the coefficients
     {
-      UInt xv = x[nvars-1];
-      UInt xvp = xp[nvars-1];
+      const UInt xv = x[nvars-1];
+      const UInt xvp = xp[nvars-1];
       while (*c != HORNER_END) {
 
         std::size_t n = *c;
         ++c;
 
-        tmp = 0;
-        for (unsigned i=0; i<n; ++i, ++c)
-          tmp = add_mod(mul_mod_shoup(tmp, xv, xvp, mod), *c, mod);
-        *ww = tmp;
+        if (!n) {
+          *ww = 0;
+        } else {
+          tmp = *(c++);
+          for (unsigned i=1; i<n; ++i, ++c)
+            tmp = add_mod(mul_mod_shoup(tmp, xv, xvp, mod), *c, mod);
+          *ww = tmp;
+        }
         ++ww;
 
       }
@@ -537,19 +541,20 @@ namespace fflow {
       ww = workspace;
       ++c;
 
-      UInt xv = x[var];
-      UInt xvp = xp[var];
+      const UInt xv = x[var];
+      const UInt xvp = xp[var];
       while (*c != HORNER_END) {
         std::size_t n = *c;
         ++c;
-        tmp = 0;
         if (!n) {
           ++wr;
+          *ww = 0;
         } else {
-          for (unsigned i=0; i<n; ++i, ++wr)
+          tmp = *(wr++);
+          for (unsigned i=1; i<n; ++i, ++wr)
             tmp = add_mod(mul_mod_shoup(tmp, xv, xvp, mod), *wr, mod);
+          *ww = tmp;
         }
-        *ww = tmp;
         ++ww;
       }
 
