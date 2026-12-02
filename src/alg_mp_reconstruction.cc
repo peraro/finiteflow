@@ -423,8 +423,9 @@ namespace fflow {
     {
       unsigned nv = nparsin;
       mdegs.resize(nv);
+      mnumdeg = mdendeg = 0;
 
-      for (unsigned idx=0; idx<nparsout; ++idx)
+      for (unsigned idx=0; idx<nparsout; ++idx) {
         for (unsigned v=0; v<nv; ++v) {
           mdegs.num_maxdegs(nv)[v] = std::max(mdegs.num_maxdegs(nv)[v],
                                               degs[idx].num_maxdegs(nv)[v]
@@ -433,12 +434,14 @@ namespace fflow {
                                               degs[idx].den_maxdegs(nv)[v]
                                               - degs[idx].den_mindegs(nv)[v]);
         }
-
-      if (!nparsout) {
-        mnumdeg = mdendeg = 0;
-      } else {
-        mnumdeg = *std::max_element(numdegs, numdegs + nparsout);
-        mdendeg = *std::max_element(dendegs, dendegs + nparsout);
+        unsigned num_tot_deg = numdegs[idx];
+        for (unsigned v=0; v<nv; ++v)
+          num_tot_deg -= degs[idx].num_mindegs(nv)[v];
+        unsigned den_tot_deg = dendegs[idx];
+        for (unsigned v=0; v<nv; ++v)
+          den_tot_deg -= degs[idx].den_mindegs(nv)[v];
+        mnumdeg = std::max(mnumdeg, num_tot_deg);
+        mdendeg = std::max(mdendeg, den_tot_deg);
       }
     }
 
