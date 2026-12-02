@@ -380,9 +380,26 @@ namespace fflow {
 
   // Newton univariate
 
+
+  // This is an optimization.  We wish to evaluate up to `eval_deg`,
+  // however, most of the time, Newton's polynomials are evaluated at
+  // some `poly.getXi(j)` during a multivatiate reconstruction.  This
+  // means that any coefficient beyond that `deg=j` will be multiplied
+  // by zero.
+  static inline unsigned newton_nonzero_deg(const NewtonPoly & poly,
+                                            UInt x,
+                                            unsigned eval_deg)
+  {
+    for (unsigned deg=0; deg<eval_deg; ++deg)
+      if (poly.getXi(deg) == x)
+        return deg;
+    return eval_deg;
+  }
+
+
   UInt NewtonUPoly::eval(UInt x, Mod mod) const
   {
-    int deg = getDegree();
+    int deg = newton_nonzero_deg(*this, x, getDegree());
     UInt res = ai_[deg];
     for (int i=deg-1; i>=0; --i)
       res = add_mod(mul_mod(res, sub_mod(x, getXi(i), mod), mod),
@@ -449,7 +466,7 @@ namespace fflow {
 
   UInt NewtonMPoly::eval(UInt x, UInt xi[], Mod mod) const
   {
-    unsigned deg = ai_.size()-1;
+    unsigned deg = newton_nonzero_deg(*this, x, ai_.size()-1);
     UInt res = (*ai_[deg]).eval(xi[0],xi+1,mod);
     for (int i=deg-1; i>=0; --i)
       res = add_mod(mul_mod(res, sub_mod(x, getXi(i), mod), mod),
