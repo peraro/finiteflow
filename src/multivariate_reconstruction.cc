@@ -1222,7 +1222,7 @@ namespace fflow {
 
         npolyrec_->writeResultVar(1,mod,tmp_);
         hf.newtonden_[i] = npolyrec_->moveNewtonPoly();
-        if (!hf.newtonnum_[i]) {
+        if (!hf.newtonden_[i]) {
           hf.hornerden_[i] = hornerptr_from_sparse_poly(tmp_.data(),
                                                         tmp_.size(),
                                                         nvars_, 1);
