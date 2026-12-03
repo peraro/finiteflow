@@ -9,6 +9,17 @@
 namespace fflow {
 
   /////////////////////////
+  // Multivariate common //
+  /////////////////////////
+
+  NewtonPoly::Ptr MPolyReconstruction::moveNewtonPoly()
+  {
+    return NewtonPoly::Ptr();
+  }
+
+
+
+  /////////////////////////
   // Multivariate Newton //
   /////////////////////////
 
@@ -248,6 +259,14 @@ namespace fflow {
       }
 
     }
+  }
+
+
+  NewtonPoly::Ptr NPolyReconstruction::moveNewtonPoly()
+  {
+    NewtonPoly::Ptr ret = std::move(poly_);
+    poly_ = NewtonPoly::create(nvars_);
+    return ret;
   }
 
 
@@ -582,10 +601,12 @@ namespace fflow {
         ndrat_.setDenDegree(dendegree);
       }
 
-      void init_hornerpoly()
+      void init_polys()
       {
         hornernum_.reset(new HornerPtr[numterms()]);
         hornerden_.reset(new HornerPtr[denterms()]);
+        newtonnum_.reset(new NewtonPoly::Ptr[numterms()]);
+        newtonden_.reset(new NewtonPoly::Ptr[denterms()]);
       }
 
       IntArrayXiHashTable hash_;
@@ -594,6 +615,7 @@ namespace fflow {
       UHomogenizeMRatFun f_;
       HornerWorkspacePtr ww_;
       std::unique_ptr<HornerPtr[]> hornernum_, hornerden_;
+      std::unique_ptr<NewtonPoly::Ptr[]> newtonnum_, newtonden_;
       std::unique_ptr<UInt[]> mx_, mxp_, ai_;
       UInt n0_;
       std::size_t numdeg_, dendeg_;
@@ -726,21 +748,34 @@ namespace fflow {
       ndrat_.rnum_min = nrmin;
       ndrat_.rden_min = drmin;
 
+      // We use Newton's polynomial form if available, since it's
+      // faster to evaluate at the typical sample points.  As a
+      // fallback, we build the horner form.
       {
         precomp_array_mul_shoup(mx_.get(), f_.n_-1, mod, mxp_.get());
 
         UInt * uc = urat().num().coeffs();
         if (nrmin)
           uc[0] = n0_;
-        for (unsigned i=1; i<nrmin; ++i)
-          uc[i] = horner_eval(hornernum_[i].get(), f_.n_-1, ww_.get(),
-                              mx_.get(), mxp_.get(), mod);
+        for (unsigned i=1; i<nrmin; ++i) {
+          auto newtp = newtonnum_[i].get();
+          if (newtp)
+            uc[i] = newtp->eval(mx_[0], mx_.get()+1, mod);
+          else
+            uc[i] = horner_eval(hornernum_[i].get(), f_.n_-1, ww_.get(),
+                                mx_.get(), mxp_.get(), mod);
+        }
 
         uc = urat().den().coeffs();
         uc[0] = 1;
-        for (unsigned i=1; i<drmin; ++i)
-          uc[i] = horner_eval(hornerden_[i].get(), f_.n_-1, ww_.get(),
-                              mx_.get(), mxp_.get(), mod);
+        for (unsigned i=1; i<drmin; ++i) {
+          auto newtp = newtonden_[i].get();
+          if (newtp)
+            uc[i] = newtp->eval(mx_[0], mx_.get()+1, mod);
+          else
+            uc[i] = horner_eval(hornerden_[i].get(), f_.n_-1, ww_.get(),
+                                mx_.get(), mxp_.get(), mod);
+        }
       }
 
       if (ndrat_.reconstruct(f_,mod)  != SUCCESS) {
@@ -1124,7 +1159,7 @@ namespace fflow {
     hf.numdeg_ = numdeg;
     hf.dendeg_ = dendeg;
     hf.set_degree(hf.numdeg_, hf.dendeg_);
-    hf.init_hornerpoly();
+    hf.init_polys();
 
     hf.n0_ = n0_;
 
@@ -1155,9 +1190,14 @@ namespace fflow {
           hf.n0_ = n0_;
           continue;
         }
-        hf.hornernum_[i] = hornerptr_from_sparse_poly(tmp_.data(), tmp_.size(),
-                                                      nvars_, 1);
-        hf.ww_.ensure_size(horner_required_workspace(hf.hornernum_[i].get()));
+        hf.newtonnum_[i] = npolyrec_->moveNewtonPoly();
+        if (!hf.newtonnum_[i]) {
+          hf.hornernum_[i] = hornerptr_from_sparse_poly(tmp_.data(),
+                                                        tmp_.size(),
+                                                        nvars_, 1);
+          std::size_t ws = horner_required_workspace(hf.hornernum_[i].get());
+          hf.ww_.ensure_size(ws);
+        }
         tmp_.homogenize(0,i);
 
         fun_.numerator().add(std::move(tmp_),mod);
@@ -1181,9 +1221,14 @@ namespace fflow {
           return FAILED;
 
         npolyrec_->writeResultVar(1,mod,tmp_);
-        hf.hornerden_[i] = hornerptr_from_sparse_poly(tmp_.data(), tmp_.size(),
-                                                      nvars_, 1);
-        hf.ww_.ensure_size(horner_required_workspace(hf.hornerden_[i].get()));
+        hf.newtonden_[i] = npolyrec_->moveNewtonPoly();
+        if (!hf.newtonnum_[i]) {
+          hf.hornerden_[i] = hornerptr_from_sparse_poly(tmp_.data(),
+                                                        tmp_.size(),
+                                                        nvars_, 1);
+          std::size_t ws = horner_required_workspace(hf.hornerden_[i].get());
+          hf.ww_.ensure_size(ws);
+        }
         tmp_.homogenize(0,i);
 
         fun_.denominator().add(std::move(tmp_),mod);

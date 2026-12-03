@@ -94,6 +94,10 @@ namespace fflow {
 
     virtual void reset() = 0;
 
+    // Move the Newton poly of the reconstructed result, if one is
+    // available.  It returns a null pointer otherwise.
+    virtual NewtonPoly::Ptr moveNewtonPoly();
+
     void reset(unsigned nvars,
                unsigned maxdegree = DEFAULT_MAX_DEG)
     {
@@ -215,6 +219,7 @@ namespace fflow {
 
     virtual Ret reconstruct(RatFun & f, Mod mod) override;
     virtual void sample(RatFun & f, Mod mod) override;
+    virtual NewtonPoly::Ptr moveNewtonPoly() override;
 
   private:
 
