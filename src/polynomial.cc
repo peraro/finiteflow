@@ -170,6 +170,71 @@ namespace fflow {
   }
 
 
+  // This version works better inside .shift()
+  template <typename SparsePolyT>
+  void SparsePoly::add_v2_(SparsePolyT && oth, Mod mod)
+  {
+    unsigned i=0, j=0;
+    int cmp=0;
+
+    std::vector<Monomial> & p1(monomials_);
+    const std::vector<Monomial> & p2(oth.monomials_);
+    const std::size_t ths_size = size();
+    const std::size_t oth_size = oth.size();
+
+    if (!oth_size)
+      return;
+
+    std::vector<Monomial> res;
+    res.reserve(ths_size + oth_size);
+
+    while (i<ths_size && j<oth_size) {
+
+      cmp = op_.compare(p1[i],p2[j]);
+
+      if (cmp > 0) {
+
+        res.push_back(std::move(p1[i]));
+        ++i;
+
+      } else if (cmp < 0) {
+
+        res.push_back(monomial_copy_(std::forward<SparsePolyT>(oth),j));
+        ++j;
+
+      } else {
+
+        UInt cc = add_mod(p1[i].coeff(), p2[j].coeff(), mod);
+
+        if (cc) {
+          p1[i].coeff() = cc;
+          res.push_back(std::move(p1[i]));
+        }
+        ++i;
+        ++j;
+
+      }
+
+    }
+
+    // append remaining elements of p1
+    for (; i<ths_size; ++i)
+      res.push_back(std::move(p1[i]));
+
+    // append remaining elements of p2
+    for (; j<oth.size(); ++j) {
+      Monomial m = monomial_copy_(std::forward<SparsePolyT>(oth),j);
+      res.push_back(std::move(m));
+    }
+
+    res.swap(p1);
+
+    // if oth was an rv, we must clear it, because monomial_copy_
+    // might have left it in an invalid state with null entries
+    clear_if_rv_(std::forward<SparsePolyT>(oth));
+  }
+
+
 
   void SparsePoly::add(const SparsePoly & oth, Mod mod)
   {
@@ -186,6 +251,14 @@ namespace fflow {
   void SparsePoly::sub(SparsePoly && oth, Mod mod)
   {
     add_<SparsePoly &&, SparseSubOP>(std::move(oth),mod);
+  }
+  void SparsePoly::add_v2(const SparsePoly & oth, Mod mod)
+  {
+    add_v2_<const SparsePoly &>(oth,mod);
+  }
+  void SparsePoly::add_v2(SparsePoly && oth, Mod mod)
+  {
+    add_v2_<SparsePoly &&>(std::move(oth),mod);
   }
 
 
@@ -255,18 +328,27 @@ namespace fflow {
 
       SparsePoly toadd(op_.n_vars);
 
+      unsigned i_deg = 0;
       for (auto & t : monomials_) {
-
         Monomial::VarExponent a = t.exponent(i);
-        UInt cc = 1;
+        if (a > i_deg)
+          i_deg = a;
+      }
+
+      UInt cc = 1;
+
+      // (x+c)^a = \sum_j binomial(a,j) x^(a-j) c^j
+      // note: j=0 is already in, hence not added
+      for (int j=1; j<=i_deg; ++j) {
 
         SparsePoly tmp(op_.n_vars);
+        cc = mul_mod(cc, c[i], mod);
 
-        // (x+c)^a = \sum_j binomial(a,j) x^(a-j) c^j
-        // note: j=0 is already in, hence not added
-        for (int j=1; j<=a; ++j) {
+        for (auto & t : monomials_) {
 
-          cc = mul_mod(cc, c[i], mod);
+          Monomial::VarExponent a = t.exponent(i);
+          if (a < j)
+            continue;
 
           Monomial m = t.copy(op_.n_vars);
           m.degree() -= j;
@@ -280,12 +362,11 @@ namespace fflow {
 
         }
 
-        if (!tmp.is_zero())
-          toadd.add(std::move(tmp),mod);
+        toadd.add_v2(std::move(tmp), mod);
 
       }
 
-      add(std::move(toadd),mod);
+      add_v2(std::move(toadd), mod);
 
     }
   }
@@ -495,7 +576,7 @@ namespace fflow {
       res.mulUnivariateLinear(first_var, neg_mod(getXi(i),mod), mod);
 
       // res += tmp
-      res.add(std::move(tmp),mod);
+      res.add_v2(std::move(tmp),mod);
     }
 
   }

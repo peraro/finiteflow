@@ -555,6 +555,10 @@ namespace fflow {
     void add(SparsePoly && oth, Mod mod);
     void sub(SparsePoly && oth, Mod mod);
 
+    // these versions are faster when `oth` has many terms
+    void add_v2(const SparsePoly & oth, Mod mod);
+    void add_v2(SparsePoly && oth, Mod mod);
+
     // add a monomial
     template <typename T>
     void add(UInt c, const std::initializer_list<T> & exponents, Mod mod)
@@ -721,6 +725,9 @@ namespace fflow {
 
     template <typename SparsePolyT, typename AddOP>
     void add_(SparsePolyT && oth, Mod mod);
+
+    template <typename SparsePolyT>
+    void add_v2_(SparsePolyT && oth, Mod mod);
 
   private:
     friend class MPReconstructedPoly;

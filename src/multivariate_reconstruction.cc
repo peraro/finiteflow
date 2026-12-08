@@ -1200,7 +1200,7 @@ namespace fflow {
         }
         tmp_.homogenize(0,i);
 
-        fun_.numerator().add(std::move(tmp_),mod);
+        fun_.numerator().add_v2(std::move(tmp_),mod);
       }
 
       // denominator
@@ -1231,7 +1231,7 @@ namespace fflow {
         }
         tmp_.homogenize(0,i);
 
-        fun_.denominator().add(std::move(tmp_),mod);
+        fun_.denominator().add_v2(std::move(tmp_),mod);
       }
 
     }
