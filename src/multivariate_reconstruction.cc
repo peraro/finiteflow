@@ -840,6 +840,7 @@ namespace fflow {
 
       URatFunNumDenRecoHighDegs ndrat_;
       UHomogenizeMRatFunSample f_;
+      UIntCache hashset_;
       std::unique_ptr<UInt[]> mx_, ai_;
       std::size_t numdeg_, dendeg_;
       std::size_t i_, type_; // assigned externally
@@ -869,13 +870,25 @@ namespace fflow {
 
     UInt HomogenizeMRatFunSample::evaluate(const UInt x[], Mod mod)
     {
-      if (mx_.get() == nullptr)
+      if (mx_.get() == nullptr) {
         mx_.reset(new UInt[f_.n_ - 1]);
+        hashset_.init(f_.n_ - 1);
+      }
 
-      for (unsigned i=0; i<f_.n_-1; ++i)
-        mx_[i] = x[i];
+      // look for result
+      UInt * res;
+      if (!hashset_.find(x, &res)) {
 
-      sampleNumDen(mod);
+        UInt * xin = hashset_.get_new_inptr();
+        std::copy(x, x + f_.n_ - 1, xin);
+        hashset_.new_entry(xin, 0);
+
+        for (unsigned i=0; i<f_.n_-1; ++i)
+          mx_[i] = x[i];
+
+        sampleNumDen(mod);
+
+      }
 
       return 0;
     }
