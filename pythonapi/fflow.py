@@ -1060,7 +1060,8 @@ def EvaluatePoints(graph,points,prime_no=0,n_threads=0):
         raise Failed()
 
     nparsout = GraphNParsOut(graph)
-    res = list(tuple(ret[i:i+nparsout]) for i in range(len(points)))
+    res = list(tuple(ret[i*nparsout:(i+1)*nparsout])
+               for i in range(len(points)))
     _lib.ffFreeMemoryU64(ret)
 
     return res
