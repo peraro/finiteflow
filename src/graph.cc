@@ -1337,6 +1337,28 @@ namespace fflow {
   }
 
 
+  namespace {
+
+    // Temporarily moves and saves a graph cache, restoring it at the
+    // end of the scope.
+    struct TmpSavedGraphCache {
+
+      explicit TmpSavedGraphCache(Graph::AlgRecData & arec)
+        : arec_(arec), saved_cache_(std::move(arec.cache)) {}
+
+      ~TmpSavedGraphCache()
+      {
+        arec_.cache = std::move(saved_cache_);
+      }
+
+    private:
+      Graph::AlgRecData & arec_;
+      CacheUPtr saved_cache_;
+    };
+
+  }
+
+
   Ret Session::evaluate_list(unsigned graphid,
                              const SamplePointsVector & input,
                              SamplePointsVector & res,
@@ -1348,7 +1370,7 @@ namespace fflow {
 
     if (a.nparsout<1) {
       res.clear();
-      res.reserve(input.size());
+      res.resize(input.size());
       return SUCCESS;
     }
 
@@ -1378,10 +1400,14 @@ namespace fflow {
     SamplePointsFromVector vec;
     vec.setVector(std::move(points));
 
-    ReconstructionOptions opt;
-    parallel_sample(graphid, nthreads, opt, &vec);
-
     Graph::AlgRecData & arec = a.rec_data();
+    TmpSavedGraphCache saved_cache(arec);
+
+    ReconstructionOptions opt;
+    Ret ret = parallel_sample(graphid, nthreads, opt, &vec);
+    if (ret != SUCCESS || !arec.cache)
+      return FAILED;
+
     UIntCache & cache = *arec.cache;
 
     res.clear();
