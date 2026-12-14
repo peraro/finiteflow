@@ -86,6 +86,10 @@ FFSolverNIndepEqs::usage = "FFSolverNIndepEqs[graph,node] returns the number of 
 FFSolverIndepEqs::usage = "FFSolverIndepEqs[graph,node] returns a list of integers representing the indpendent equations of a linear system."
 FFSparseSolverMarkAndSweepEqs::usage = "FFSparseSolverMarkAndSweepEqs[graph,node] executes the mark-and-sweep algorithm on a sparse system filtering out a subset of equations sufficient for returning the solution for the needed variables.   It returns the number of needed equations after the filtering."
 FFSparseSolverDeleteUnneededEqs::usage = "FFSparseSolverDeleteUnneededEqs[graph,node] frees some memory by deleting the unneeded equations in a linear solver."
+FFSparseSolverTrace::usage = "FFSparseSolverTrace[graph] generates a trace of equation substitutions and additional metadata for a sparse solver, which must be the output node of `graph`.  Subsequent evaluations of this node will use the trace.  This typically achieves higher performance at the cost of higher memory usage.
+NOTE: Any modification to the solver, its output, or the exact sequence of operations required to solve the system (including calls to Learn or MarkAndSweepEqs) will invalidate and thus delete the trace."
+FFSparseSolverHasTrace::usage = "FFSparseSolverHasTrace[graph,node] checks whether the specified SparseSolver node has a trace (see FFSparseSolverTrace)."
+FFSparseSolverDeleteTrace::usage = "FFSparseSolverDeleteTrace[graph,node] deletes the trace, if present, for specified SparseSolver node (see FFSparseSolverTrace)."
 FFIndependentOf::usage = "FFIndependentOf[graph,varslist,var] returns True if the output of graph, as a function of the variables in varslist, is independent of the variable var, and False otherwise."
 FFAlgRatFunEval::usage = "FFAlgRatFunEval[graph,node,{input},vars,funs] evaluates and returns the list of rational functions funs in the variables vars."
 FFAlgRatExprEval::usage = "FFAlgRatExprEval[graph,node,{input},vars,expr] evaluates and returns the list of rational expressions expr in the variables vars.  The expressions do not need to be collected and will not be analytically expanded before numerical evaluation."
@@ -1129,6 +1133,12 @@ FFSparseSolverMarkAndSweepEqs[gid_,id_]:=FFSparseSolverMarkAndSweepEqsImplem[Get
 FFSparseSolverDeleteUnneededEqs[gid_,id_]:=FFSparseSolverDeleteUnneededEqsImplem[GetGraphId[gid],GetAlgId[gid,id]];
 
 
+Options[FFSparseSolverTrace]:={"PrimeNo"->0};
+FFSparseSolverTrace[gid_,OptionsPattern[]]:=FFSparseSolverTraceImplem[GetGraphId[gid],CheckedInt32[OptionValue["PrimeNo"]]];
+FFSparseSolverHasTrace[gid_,id_]:=FFSparseSolverHasTraceImplem[GetGraphId[gid],GetAlgId[gid,id]];
+FFSparseSolverDeleteTrace[gid_,id_]:=FFSparseSolverDeleteTraceImplem[GetGraphId[gid],GetAlgId[gid,id]];
+
+
 FFSolverZeroVars[gid_,id_,vars_]:=Catch[If[TrueQ[#[[0]]==List],vars[[#+1]],#]&[FFSolverZeroVarsImplem[GetGraphId[gid],GetAlgId[gid,id]]]];
 
 
@@ -2032,6 +2042,9 @@ FFLoadLibObjects[] := Module[
     FFLearnImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_learn", LinkObject, LinkObject];
     FFSparseSolverMarkAndSweepEqsImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_mark_and_sweep_eqs", LinkObject, LinkObject];
     FFSparseSolverDeleteUnneededEqsImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_delete_unneeded_eqs", LinkObject, LinkObject];
+    FFSparseSolverTraceImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_ls_trace", LinkObject, LinkObject];
+    FFSparseSolverHasTraceImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_ls_has_trace", LinkObject, LinkObject];
+    FFSparseSolverDeleteTraceImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_ls_delete_trace", LinkObject, LinkObject];
     FFAlgorithmGetInfoImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_get_info", LinkObject, LinkObject];
     FFSolverIsImpossibleImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_system_is_impossible", LinkObject, LinkObject];
     FFTotalDegreesImplem = LibraryFunctionLoad[fflowlib, "fflowml_alg_degrees", LinkObject, LinkObject];

@@ -592,6 +592,31 @@ def LSolveDeleteUnneededEqs(graph, node):
     return _StatusCheck(_lib.ffLSolveDeleteUnneededEqs(graph, node))
 
 
+def LSolveTrace(graph, prime_no=0):
+    '''Generates a trace of equation substitutions and additional
+    metadata for a sparse solver, which must be the output node of
+    `graph`.  Subsequent evaluations of this node will use the trace.
+    This typically achieves higher performance at the cost of higher
+    memory usage.
+
+    NOTE: Any modification to the solver, its output, or the exact
+    sequence of operations required to solve the system (including
+    calls to Learn or MarkAndSweepEqs) will invalidate and thus delete
+    the trace.
+
+    '''
+    return _StatusCheck(_lib.ffLSolveTrace(graph, prime_no))
+
+
+def LSolveHasTrace(graph, node):
+    ret = _Check(_lib.ffLSolveHasTrace(graph, node))
+    return ret == 1
+
+
+def LSolveDeleteTrace(graph, prime_no=0):
+    return _StatusCheck(_lib.ffLSolveDeleteTrace(graph, prime_no))
+
+
 def LSolveIsImpossible(graph,node):
     ret = _Check(_lib.ffLSolveIsImpossible(graph, node))
     return ret == 1

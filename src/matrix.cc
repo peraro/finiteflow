@@ -275,6 +275,29 @@ namespace fflow {
       gauss_elimination_impl<true>(r1, r2, pivot, mod);
   }
 
+  void SparseMatrixRow::normalize(Mod mod)
+  {
+    UInt elif = get_first();
+    if (!elif || elif == 1)
+      return;
+
+    el(0).val.set(1);
+    UInt ielif = mul_inv(elif, mod);
+
+    if (size() < FF_GAUSS_SHOUP_THRESHOLD) {
+
+      for (auto * c = &el(1); c->col != SparseMatrixRow::END; ++c)
+        c->val.set(mul_mod(c->val.get(), ielif, mod));
+
+    } else {
+
+      UInt ielif_sh = precomp_mul_shoup(ielif, mod);
+      for (auto * c = &el(1); c->col != SparseMatrixRow::END; ++c)
+        c->val.set(mul_mod_shoup(c->val.get(), ielif, ielif_sh, mod));
+
+    }
+  }
+
   void SparseMatrixRow::debug_print(std::ostream & os)
   {
     os << "|" << data_[0].cap << "|" << data_[0].id << "|";
@@ -357,22 +380,16 @@ namespace fflow {
         rows_[i].clear();
       }
 
-      if (elif != 1) {
-        UInt ielif = mul_inv(elif, mod);
-        rows_[i].mul(ielif, mod);
-      }
+      rows_[i].normalize(mod);
     }
   }
 
-  void SparseMatrix::toReducedRowEcholon(Mod mod,
-                                         unsigned maxrow,
-                                         bool reduced,
-                                         bool keep_all_outs,
-                                         flag_t * flags,
-                                         EqDeps * eqdeps)
+  void SparseMatrix::backSubstitution_(Mod mod,
+                                       unsigned maxrow,
+                                       bool reduced,
+                                       flag_t * flags,
+                                       EqDeps * eqdeps)
   {
-    toRowEcholon(mod, maxrow, keep_all_outs, eqdeps);
-
     std::fill(var_eq_.get(), var_eq_.get() + m_, NO_EQ_);
 
     unsigned nindep = std::remove_if(rows_.get(), rows_.get()+n_,
@@ -415,6 +432,17 @@ namespace fflow {
     }
   }
 
+  void SparseMatrix::toReducedRowEcholon(Mod mod,
+                                         unsigned maxrow,
+                                         bool reduced,
+                                         bool keep_all_outs,
+                                         flag_t * flags,
+                                         EqDeps * eqdeps)
+  {
+    toRowEcholon(mod, maxrow, keep_all_outs, eqdeps);
+    backSubstitution_(mod, maxrow, reduced, flags, eqdeps);
+  }
+
   unsigned SparseMatrix::removeZeroDeps(bool remove_zerovars)
   {
     const unsigned rzv = remove_zerovars;
@@ -430,6 +458,314 @@ namespace fflow {
   bool SparseMatrix::isImpossibleSystem() const
   {
     return !(var_eq_[m_-1] == NO_EQ_);
+  }
+
+  namespace {
+
+    unsigned add_used_cols(const SparseMatrixRow & r,
+                           std::vector<unsigned> & used_cols)
+    {
+      unsigned new_used = 0;
+
+      for (unsigned j=0; j<r.size(); ++j) {
+        unsigned col = r.el(j).col;
+        used_cols.push_back(col);
+        ++new_used;
+      }
+
+      return new_used;
+    }
+
+    unsigned add_unmarked_used_cols(const unsigned * cols_beg,
+                                    const unsigned * cols_end,
+                                    std::vector<unsigned> & used_cols,
+                                    bool * marked_used)
+    {
+      unsigned new_used = 0;
+
+      for (; cols_beg<cols_end; ++cols_beg) {
+        unsigned col = *cols_beg;
+        if (!marked_used[col]) {
+          marked_used[col] = true;
+          used_cols.push_back(col);
+          ++new_used;
+        }
+      }
+
+      return new_used;
+    }
+
+    unsigned add_unmarked_used_cols(const SparseMatrixRow & r,
+                                    std::vector<unsigned> & used_cols,
+                                    bool * marked_used)
+    {
+      unsigned new_used = 0;
+
+      for (unsigned j=0; j<r.size(); ++j) {
+        unsigned col = r.el(j).col;
+        if (!marked_used[col]) {
+          marked_used[col] = true;
+          used_cols.push_back(col);
+          ++new_used;
+        }
+      }
+
+      return new_used;
+    }
+
+    void clear_marks(const unsigned * begin, const unsigned * end,
+                     bool * marked_used)
+    {
+      while (begin != end)
+        marked_used[*(begin++)] = false;
+    }
+
+  }
+
+  Ret SparseMatrix::createTrace_(bool fwd,
+                                 std::unique_ptr<unsigned[]> & eq_subst,
+                                 std::unique_ptr<unsigned[]> & eq_subst_offsets,
+                                 std::vector<unsigned> & used_cols,
+                                 std::unique_ptr<unsigned[]> & used_cols_offsets,
+                                 unsigned * row_size,
+                                 unsigned & wr_offset,
+                                 Mod mod, unsigned maxrow,
+                                 bool reduced, bool keep_all_outs,
+                                 flag_t * flags)
+  {
+    std::unique_ptr<bool[]> marked_col(new bool[m_]());
+    std::unique_ptr<EqDeps[]> eq_deps(new EqDeps[n_]);
+
+    // save initial columns
+    std::vector<unsigned> init_cols;
+    std::unique_ptr<unsigned[]> init_cols_offsets(new unsigned[n_+1]);
+    init_cols_offsets[0] = 0;
+    for (unsigned i=0; i<n_; ++i) {
+      unsigned n_cols = add_used_cols(rows_[i], init_cols);
+      init_cols_offsets[i+1] = init_cols_offsets[i] + n_cols;
+    }
+
+    if (fwd)
+      toRowEcholon(mod, maxrow, keep_all_outs, eq_deps.get());
+    else
+      backSubstitution_(mod, maxrow, reduced, flags, eq_deps.get());
+
+    unsigned * eq_offsets = new unsigned[n_+1];
+    eq_subst_offsets.reset(eq_offsets);
+    eq_offsets[0] = 0;
+
+    for (unsigned i=0; i<n_; ++i) {
+
+      const SparseMatrixRow & r = rows_[i];
+      if (r.is_zero())
+        return FAILED;
+
+      row_size[i] = std::max(row_size[i], r.size());
+      const EqDeps & eqs = eq_deps[i];
+      eq_offsets[i+1] = eq_offsets[i]+eqs.size();
+    }
+
+    unsigned * col_offsets = new unsigned[n_+1];
+    used_cols_offsets.reset(col_offsets);
+    col_offsets[0] = 0;
+
+    unsigned * subst = new unsigned[eq_offsets[n_]];
+    eq_subst.reset(subst);
+    std::size_t eq_count = 0;
+
+    used_cols.clear();
+    used_cols.reserve(init_cols.size());
+
+    for (unsigned i=0; i<n_; ++i) {
+
+      unsigned n_used_cols = 0;
+
+      // we directly skip equations with no substitution
+      if (eq_deps[i].size() > 0) {
+
+        for (unsigned j=init_cols_offsets[i]; j<init_cols_offsets[i+1]; ++j) {
+          unsigned col = init_cols[j];
+          used_cols.push_back(col);
+          marked_col[col] = true;
+        }
+
+        n_used_cols = init_cols_offsets[i+1]-init_cols_offsets[i];
+        wr_offset = std::min(wr_offset, init_cols[init_cols_offsets[i]]);
+
+      }
+
+      for (unsigned eq : eq_deps[i]) {
+        subst[eq_count++] = eq;
+
+        if (fwd) {
+
+          // In the forward elimination, the substituted rows are
+          // already forward-reduced
+          n_used_cols += add_unmarked_used_cols(rows_[eq],
+                                                used_cols,
+                                                marked_col.get());
+          wr_offset = std::min(wr_offset, rows_[eq].el(0).col);
+
+        } else {
+
+          // In the backward elimination, the substituted rows are
+          // only forward-reduced but not backward-reduced and thus
+          // their columns are those we recorded at the beginning
+          const unsigned * cols_beg = &init_cols[init_cols_offsets[eq]];
+          const unsigned * cols_end = &init_cols[init_cols_offsets[eq+1]];
+          n_used_cols += add_unmarked_used_cols(cols_beg, cols_end,
+                                                used_cols,
+                                                marked_col.get());
+          wr_offset = std::min(wr_offset, init_cols[init_cols_offsets[eq]]);
+
+        }
+
+      }
+
+      col_offsets[i+1] = col_offsets[i] + n_used_cols;
+      clear_marks(&used_cols[col_offsets[i]], &used_cols[col_offsets[i+1]],
+                  marked_col.get());
+      std::sort(&used_cols[col_offsets[i]], &used_cols[col_offsets[i+1]]);
+
+    }
+
+    return SUCCESS;
+  }
+
+  Ret SparseMatrix::createTrace(Trace & trace,
+                                Mod mod, unsigned maxrow,
+                                bool reduced, bool keep_all_outs,
+                                flag_t * flags)
+  {
+    trace.wr_offset = m_;
+    trace.row_size.reset(new unsigned[n_]());
+    Ret ret = createTrace_(true, trace.fwd_eq_subst,
+                           trace.fwd_eq_subst_offsets,
+                           trace.fwd_used_cols, trace.fwd_used_cols_offsets,
+                           trace.row_size.get(), trace.wr_offset,
+                           mod, maxrow, reduced, keep_all_outs, flags);
+    if (ret != SUCCESS)
+      return ret;
+    ret = createTrace_(false, trace.back_eq_subst,
+                       trace.back_eq_subst_offsets,
+                       trace.back_used_cols, trace.back_used_cols_offsets,
+                       trace.row_size.get(), trace.wr_offset,
+                       mod, maxrow, reduced, keep_all_outs, flags);
+    return ret;
+  }
+
+  Ret SparseMatrix::reduceWithTrace_(const unsigned * eq_subst,
+                                     const unsigned * eq_subst_offsets,
+                                     const unsigned * used_cols,
+                                     const unsigned * used_cols_offsets,
+                                     const unsigned * row_size,
+                                     unsigned wr_offset,
+                                     UInt * wr, Mod mod)
+  {
+#define WR(col) wr[(col) - wr_offset]
+
+    for (unsigned i=0; i<n_; ++i) {
+
+      SparseMatrixRow & r = rows_[i];
+      const unsigned * const eqs = eq_subst + eq_subst_offsets[i];
+      const unsigned * const eqs_end = eq_subst + eq_subst_offsets[i+1];
+
+      if (eqs == eqs_end) {
+        r.normalize(mod);
+        continue;
+      }
+
+      for (const auto * el = &r.el(0); el->col != SparseMatrixRow::END; ++el)
+        WR(el->col) = el->val.get();
+
+      for (const unsigned * eq = eqs; eq<eqs_end; ++eq) {
+
+        const SparseMatrixRow & r_eq = rows_[*eq];
+        const auto * eq_el = &r_eq.el(0);
+        const UInt r1p = WR(eq_el->col);
+        WR(eq_el->col) = 0;
+        ++eq_el;
+
+        if (r_eq.size() < FF_GAUSS_SHOUP_THRESHOLD) {
+
+          for (; eq_el->col != SparseMatrixRow::END; ++eq_el) {
+            UInt & wr_el = WR(eq_el->col);
+            wr_el = ambc_mod(wr_el, eq_el->val.get(), r1p, mod);
+          }
+
+        } else {
+
+          UInt r1p_shoup = precomp_mul_shoup(r1p, mod);
+          for (; eq_el->col != SparseMatrixRow::END; ++eq_el) {
+            UInt & wr_el = WR(eq_el->col);
+            wr_el = sub_mod(wr_el, mul_mod_shoup(eq_el->val.get(),
+                                                 r1p, r1p_shoup, mod), mod);
+          }
+
+        }
+
+      }
+
+      const unsigned max_size = row_size[i];
+      unsigned cur_size = 0;
+
+      r.resize(max_size);
+      auto * r_el = &r.el(0);
+
+      const unsigned * const cols = used_cols + used_cols_offsets[i];
+      const unsigned * const cols_end = used_cols + used_cols_offsets[i+1];
+
+      for (const unsigned * col = cols; col < cols_end; ++col) {
+
+        UInt z = WR(*col);
+        if (z) {
+          if (cur_size < max_size) {
+            r_el->col = *col;
+            r_el->val.set(z);
+            ++r_el;
+          }
+          ++cur_size;
+          WR(*col) = 0;
+        }
+
+      }
+      r_el->col = SparseMatrixRow::END;
+      if (cur_size > max_size)
+        return FAILED;
+      r.size() = cur_size;
+
+      if (!r.get_first() || r.first_nonzero_column() == m_-1)
+        return FAILED;
+
+      r.normalize(mod);
+
+    }
+
+    return SUCCESS;
+
+#undef WR
+  }
+
+  Ret SparseMatrix::toReducedRowEcholonWithTrace(const Trace & trace,
+                                                 UInt * wr, Mod mod)
+  {
+    Ret ret = reduceWithTrace_(trace.fwd_eq_subst.get(),
+                               trace.fwd_eq_subst_offsets.get(),
+                               trace.fwd_used_cols.data(),
+                               trace.fwd_used_cols_offsets.get(),
+                               trace.row_size.get(),
+                               trace.wr_offset,
+                               wr, mod);
+    if (ret != SUCCESS)
+      return ret;
+    ret = reduceWithTrace_(trace.back_eq_subst.get(),
+                           trace.back_eq_subst_offsets.get(),
+                           trace.back_used_cols.data(),
+                           trace.back_used_cols_offsets.get(),
+                           trace.row_size.get(),
+                           trace.wr_offset,
+                           wr, mod);
+    return ret;
   }
 
 

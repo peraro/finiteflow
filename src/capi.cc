@@ -1774,6 +1774,61 @@ extern "C" {
     return FF_SUCCESS;
   }
 
+  FFStatus ffLSolveTrace(FFGraph graph, unsigned prime_no)
+  {
+    FFNode node = ffGetOutputNode(graph);
+    if (ffIsError(node))
+      return node;
+
+    Algorithm * alg = session.algorithm(graph, node);
+
+    if (!dynamic_cast<SparseLinearSolver *>(alg))
+      return FF_ERROR;
+
+    SparseLinearSolver & ls = *static_cast<SparseLinearSolver *>(alg);
+    if (ls.set_learning_stage_to_trace() != SUCCESS)
+      return FF_ERROR;
+
+    FFLearnOptions opt{};
+    opt.prime_no = prime_no;
+
+    FFStatus ret = ffLearnEx(graph, opt);
+    if (ffIsError(ret))
+      return ret;
+    if (!ls.has_trace())
+      return FF_ERROR;
+    return FF_SUCCESS;
+  }
+
+  FFStatus ffLSolveHasTrace(FFGraph graph, FFNode node)
+  {
+    Algorithm * alg = session.algorithm(graph, node);
+    if (!alg)
+      return FF_ERROR;
+
+    if (dynamic_cast<const SparseLinearSolver *>(alg)) {
+      auto & ls = *static_cast<const SparseLinearSolver *>(alg);
+      return ls.has_trace();
+    }
+
+    return FF_ERROR;
+  }
+
+  FFStatus ffLSolveDeleteTrace(FFGraph graph, FFNode node)
+  {
+    Algorithm * alg = session.algorithm(graph, node);
+    if (!alg)
+      return FF_ERROR;
+
+    if (dynamic_cast<const SparseLinearSolver *>(alg)) {
+      auto & ls = *static_cast<SparseLinearSolver *>(alg);
+      ls.delete_trace();
+      return FF_SUCCESS;
+    }
+
+    return FF_ERROR;
+  }
+
   unsigned ffLSolveIsImpossible(FFGraph graph, FFNode node)
   {
     if (!session.node_exists(graph,node))

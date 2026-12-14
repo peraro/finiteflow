@@ -483,6 +483,22 @@ extern "C" {
   FFStatus ffLSolveEqWeight(FFGraph graph, FFNode node, const int * eq_weight);
   FFStatus ffLSolveMarkAndSweepEqs(FFGraph graph, FFNode node);
 
+  // Generates a trace of equation substitutions and additional
+  // metadata for a sparse solver, which must be the output node of
+  // `graph`.  Subsequent evaluations of this node will use the trace.
+  // This typically achieves higher performance at the cost of higher
+  // memory usage.
+  //
+  // NOTE: Any modification to the solver, its output, or the exact
+  // sequence of operations required to solve the system (including
+  // calls to Learn or MarkAndSweepEqs) will invalidate and thus
+  // delete the trace.
+  FFStatus ffLSolveTrace(FFGraph graph, unsigned prime_no);
+
+  // Output: 0 if false, 1 if true, FF_ERROR if an error occurred.
+  FFStatus ffLSolveHasTrace(FFGraph graph, FFNode node);
+  FFStatus ffLSolveDeleteTrace(FFGraph graph, FFNode node);
+
   // Only for Analytic and Numeric solvers (fails for Node solvers)
   FFStatus ffLSolveDeleteUnneededEqs(FFGraph graph, FFNode node);
 

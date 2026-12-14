@@ -549,6 +549,7 @@ namespace fflow {
       indepeqs_[i] = i;
 
     zerodeps_.clear();
+    trace_.reset();
 
     return SUCCESS;
   }
@@ -645,6 +646,8 @@ namespace fflow {
       else
         nparsout = nndeps_ * (nnindeps_ + unsigned(!(flag_ & HOMOG_)));
     }
+
+    trace_.reset();
 
     return SUCCESS;
   }
@@ -891,6 +894,8 @@ namespace fflow {
   Ret SparseLinearSolver::learn_2_(Context * ctxt, AlgInput xin[], Mod mod,
                                    AlgorithmData * data)
   {
+    trace_.reset();
+
     Ret ret = fill_matrix(ctxt, nnindepeqs_, indepeqs_.get(),
                           xin, mod, data, mat_(data));
     if (ret == FAILED)
@@ -920,6 +925,44 @@ namespace fflow {
     else
       nparsout = nndeps_ * (nnindeps_ + unsigned(!(flag_ & HOMOG_)));
 
+    stage_ = LEARNED_;
+
+    return SUCCESS;
+  }
+
+  Ret SparseLinearSolver::set_learning_stage_to_trace()
+  {
+    if (stage_ != LEARNED_)
+      return FAILED;
+    stage_ = TRACE_;
+    return SUCCESS;
+  }
+
+  Ret SparseLinearSolver::learn_trace_(Context * ctxt, AlgInput xin[], Mod mod,
+                                       AlgorithmData * data)
+  {
+    // NOTE: we always return SUCCESS from this function, otherwise
+    // the Session will mark this node as not learned, while instead
+    // we simply don't have a trace.  We call `has_trace()` in the
+    // inside the public APIs to correctly report whether the trace
+    // was created successfully.
+
+    trace_.reset();
+    stage_ = LEARNED_; // whatever happens, we go back to LEARNED_
+
+    Ret ret = fill_matrix(ctxt, nnindepeqs_, indepeqs_.get(),
+                          xin, mod, data, mat_(data));
+    if (ret == FAILED)
+      return SUCCESS;
+
+    std::unique_ptr<SparseMatrix::Trace> new_trace(new SparseMatrix::Trace());
+    ret = mat_(data).createTrace(*new_trace, mod, maxcol_,
+                                 !(flag_ & NO_BACKSUBST_),
+                                 !(flag_ & KEEP_ALL_OUTS_),
+                                 xinfo_.get());
+    if (ret == SUCCESS)
+      trace_ = std::move(new_trace);
+
     return SUCCESS;
   }
 
@@ -928,6 +971,8 @@ namespace fflow {
   {
     if (!is_mutable())
       return MUTABILITY_ERROR;
+    if (stage_ == TRACE_)
+      return learn_trace_(ctxt, xin, mod, data);
     if (stage_ == FIRST_)
       return learn_1_(ctxt, xin, mod, data);
     return learn_2_(ctxt, xin, mod, data);
@@ -945,11 +990,28 @@ namespace fflow {
 
     SparseMatrix & mat = mat_(data);
 
-    mat.toReducedRowEcholon(mod, maxcol_, !(flag_ & NO_BACKSUBST_),
-                            !(flag_ & KEEP_ALL_OUTS_), xinfo_.get());
+    if (!trace_) {
 
-    if (mat.isImpossibleSystem())
-      return FAILED;
+      mat.toReducedRowEcholon(mod, maxcol_, !(flag_ & NO_BACKSUBST_),
+                              !(flag_ & KEEP_ALL_OUTS_), xinfo_.get());
+
+      if (mat.isImpossibleSystem())
+        return FAILED;
+
+    } else {
+
+      SparseLinearSolverData & sdata = adata_(data);
+      unsigned wr_size = mat.ncolumns() - trace_->wr_offset;
+      if  (sdata.trace_wr_size_ != wr_size) {
+        sdata.trace_wr_.reset(new UInt[wr_size]());
+        sdata.trace_wr_size_ = wr_size;
+      }
+      ret = mat.toReducedRowEcholonWithTrace(*trace_,
+                                             sdata.trace_wr_.get(), mod);
+      if (ret != SUCCESS)
+        return ret;
+
+    }
 
     if (check_dependent_variables_(data) != SUCCESS)
       return FAILED;
@@ -1017,6 +1079,8 @@ namespace fflow {
   {
     if (eqdeps_.empty())
       return SUCCESS;
+
+    trace_.reset();
 
     std::unique_ptr<bool[]> marked(new bool[nnindepeqs_]());
 

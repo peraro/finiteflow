@@ -205,6 +205,8 @@ namespace fflow {
   private:
     friend class SparseLinearSolver;
     SparseMatrix mat_;
+    std::unique_ptr<UInt[]> trace_wr_;
+    unsigned trace_wr_size_=0;
   };
 
   class SparseLinearSolver : public Algorithm {
@@ -260,6 +262,7 @@ namespace fflow {
     void invalidate()
     {
       stage_ = FIRST_;
+      trace_.reset();
     }
 
     std::size_t neqs() const
@@ -359,6 +362,19 @@ namespace fflow {
       return zerovars_opt_();
     }
 
+    bool has_trace() const
+    {
+      return trace_.get();
+    }
+
+    void delete_trace()
+    {
+      trace_.reset();
+    }
+
+    // Calling "learn" after this will learn the trace
+    Ret set_learning_stage_to_trace();
+
   private:
 
     static SparseLinearSolverData & adata_(AlgorithmData * data)
@@ -401,6 +417,8 @@ namespace fflow {
 
     Ret learn_1_(Context * ctxt, AlgInput xin[], Mod mod, AlgorithmData * data);
     Ret learn_2_(Context * ctxt, AlgInput xin[], Mod mod, AlgorithmData * data);
+    Ret learn_trace_(Context * ctxt, AlgInput xin[], Mod mod,
+                     AlgorithmData * data);
 
     static void mark_eq_(const SparseMatrix::EqDeps * eqdeps, unsigned eq,
                          bool * marked);
@@ -433,7 +451,7 @@ namespace fflow {
     //
     // LEARNED_ = previous stages already completed
     enum {
-      FIRST_ = 0, SECOND_ = 1, LEARNED_ = 2
+      FIRST_ = 0, SECOND_ = 1, LEARNED_ = 2, TRACE_ = 3
     };
 
     enum LSFlag_ {
@@ -457,6 +475,7 @@ namespace fflow {
     std::unique_ptr<unsigned[]> outeq_pos_;
     std::vector<SparseMatrix::EqDeps> eqdeps_;
     std::unique_ptr<std::vector<std::vector<unsigned>>> sparseout_data_;
+    std::unique_ptr<SparseMatrix::Trace> trace_;
     std::unique_ptr<int[]> eq_weight_;
     unsigned neqs_, nvars_;
     unsigned nndeps_ = 0, nnindeps_ = 0, nnindepeqs_ = 0;

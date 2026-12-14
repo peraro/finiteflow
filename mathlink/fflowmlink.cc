@@ -2574,6 +2574,101 @@ extern "C" {
   }
 
 
+  int fflowml_alg_ls_trace(WolframLibraryData libData, MLINK mlp)
+  {
+    (void)(libData);
+
+    int id, prime_no, nargs;
+    MLNewPacket(mlp);
+
+    MLTestHead( mlp, "List", &nargs);
+    MLGetInteger32(mlp, &id);
+    MLGetInteger32(mlp, &prime_no);
+    if (prime_no < 0)
+      prime_no = 0;
+
+    unsigned nodeid = session.get_output_node(id);
+    Algorithm * alg = session.algorithm(id, nodeid);
+    MLNewPacket(mlp);
+
+    if (!alg || !dynamic_cast<SparseLinearSolver *>(alg)) {
+      MLPutSymbol(mlp, "$Failed");
+      return LIBRARY_NO_ERROR;
+    }
+
+    SparseLinearSolver &ls = *static_cast<SparseLinearSolver *>(alg);
+    Ret ret = ls.set_learning_stage_to_trace();
+    if (ret != SUCCESS) {
+      MLPutSymbol(mlp, "$Failed");
+      return LIBRARY_NO_ERROR;
+    }
+    LearningOptions & lopt = session.node(id, nodeid)->learn_opt;
+    lopt.prime_no = prime_no;
+    ret = session.learn(id);
+    if (ret == SUCCESS && ls.has_trace())
+      MLPutSymbol(mlp, "Null");
+    else
+      MLPutSymbol(mlp, "$Failed");
+
+    return LIBRARY_NO_ERROR;
+  }
+
+
+  int fflowml_alg_ls_has_trace(WolframLibraryData libData, MLINK mlp)
+  {
+    (void)(libData);
+
+    int id, nodeid, nargs;
+    MLNewPacket(mlp);
+
+    MLTestHead( mlp, "List", &nargs);
+    MLGetInteger32(mlp, &id);
+    MLGetInteger32(mlp, &nodeid);
+    Algorithm * alg = session.algorithm(id, nodeid);
+    MLNewPacket(mlp);
+
+    if (!alg || !dynamic_cast<SparseLinearSolver *>(alg)) {
+      MLPutSymbol(mlp, "$Failed");
+      return LIBRARY_NO_ERROR;
+    }
+
+    SparseLinearSolver &ls = *static_cast<SparseLinearSolver *>(alg);
+    bool ret = ls.has_trace();
+    if (ret)
+      MLPutSymbol(mlp, "True");
+    else
+      MLPutSymbol(mlp, "False");
+
+    return LIBRARY_NO_ERROR;
+  }
+
+
+  int fflowml_alg_ls_delete_trace(WolframLibraryData libData, MLINK mlp)
+  {
+    (void)(libData);
+
+    int id, nodeid, nargs;
+    MLNewPacket(mlp);
+
+    MLTestHead( mlp, "List", &nargs);
+    MLGetInteger32(mlp, &id);
+    MLGetInteger32(mlp, &nodeid);
+    Algorithm * alg = session.algorithm(id, nodeid);
+    MLNewPacket(mlp);
+
+    if (!alg || !dynamic_cast<SparseLinearSolver *>(alg)) {
+      MLPutSymbol(mlp, "$Failed");
+      return LIBRARY_NO_ERROR;
+    }
+
+    SparseLinearSolver &ls = *static_cast<SparseLinearSolver *>(alg);
+    ls.delete_trace();
+    MLPutSymbol(mlp, "Null");
+
+    return LIBRARY_NO_ERROR;
+  }
+
+
   int fflowml_alg_learn(WolframLibraryData libData, MLINK mlp)
   {
     (void)(libData);

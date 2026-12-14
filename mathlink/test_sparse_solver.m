@@ -33,7 +33,7 @@ vars={x,y,z}]
 (* *)
 
 
-TestMaxCol[maxcol_,backsubst_,keepfullout_]:=Module[
+TestMaxCol[maxcol_,backsubst_,keepfullout_,trace_]:=Module[
 {tcheck},
 tcheck[$Failed]:=(
   Print["TestMaxCol failed with inputs ",{maxcol,backsubst,keepfullout}];
@@ -56,6 +56,9 @@ FFGraphOutput["g","sol"] // tcheck;
 learn = FFSparseSolverLearn["g",{x,y,z}] // tcheck;
 FFSparseSolverMarkAndSweepEqs["g","sol"] // tcheck;
 FFSparseSolverDeleteUnneededEqs["g","sol"] // tcheck;
+If[trace,
+  FFSparseSolverTrace["g"] // tcheck;
+];
 partsol = FFSparseSolverSol[
   FFReconstructFunction["g",params],
   learn
@@ -67,14 +70,12 @@ FFDeleteGraph[graph]//check;
 ]
 
 
-TestMaxCol[1,False,True];
-TestMaxCol[2,False,True];
-TestMaxCol[1,True,True];
-TestMaxCol[2,True,True];
-TestMaxCol[1,True,False];
-TestMaxCol[2,True,False];
-TestMaxCol[1,False,False];
-TestMaxCol[2,False,False];
+Do[
+  TestMaxCol[maxcol,backsubst,keepfullout,trace]
+,{keepfullout,{True,False}}
+,{backsubst,{True,False}}
+,{maxcol,1,2}
+,{trace,{True,False}}];
 
 
 Print["All tests passed!"];

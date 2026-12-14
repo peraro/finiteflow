@@ -503,6 +503,9 @@ namespace fflow {
         el(idx).val.set(mul_mod(el(idx).val.get(), z, mod));
     }
 
+    // Normalize leading coefficient to 1.  Does nothing on zero rows.
+    void normalize(Mod mod);
+
     unsigned eq_to_substitute(const unsigned * eqs) const
     {
       const unsigned NO_EQ = ~unsigned(0);
@@ -718,12 +721,61 @@ namespace fflow {
 
     void debug_print(std::ostream & os);
 
+    // This must be called after toReducedRowEcholon.  Note that it
+    // does not work after toReducedRowEcholonWithTrace, which instead
+    // fails when the system is impossible.
     bool isImpossibleSystem() const;
+
+    struct Trace {
+      std::unique_ptr<unsigned[]> fwd_eq_subst;
+      std::unique_ptr<unsigned[]> fwd_eq_subst_offsets;
+      std::vector<unsigned> fwd_used_cols;
+      std::unique_ptr<unsigned[]> fwd_used_cols_offsets;
+      std::unique_ptr<unsigned[]> back_eq_subst;
+      std::unique_ptr<unsigned[]> back_eq_subst_offsets;
+      std::vector<unsigned> back_used_cols;
+      std::unique_ptr<unsigned[]> back_used_cols_offsets;
+      std::unique_ptr<unsigned[]> row_size;
+      unsigned wr_offset=0;
+    };
+
+    Ret createTrace(Trace & trace,
+                    Mod mod, unsigned maxrow,
+                    bool reduced, bool keep_all_outs,
+                    flag_t * flags = nullptr);
+
+    Ret toReducedRowEcholonWithTrace(const Trace & trace,
+                                     UInt * wr, Mod mod);
+
 
   private:
     enum {
       NO_EQ_ = ~unsigned(0)
     };
+
+  private:
+    void backSubstitution_(Mod mod, unsigned maxrow, bool reduced,
+                           flag_t * flags = nullptr,
+                           EqDeps * eqdeps = nullptr);
+
+    Ret createTrace_(bool fwd,
+                     std::unique_ptr<unsigned[]> & eq_subst,
+                     std::unique_ptr<unsigned[]> & eq_subst_offsets,
+                     std::vector<unsigned> & used_cols,
+                     std::unique_ptr<unsigned[]> & used_cols_offsets,
+                     unsigned * row_size,
+                     unsigned & wr_offset,
+                     Mod mod, unsigned maxrow,
+                     bool reduced, bool keep_all_outs,
+                     flag_t * flags = nullptr);
+
+    Ret reduceWithTrace_(const unsigned * eq_subst,
+                         const unsigned * eq_subst_offsets,
+                         const unsigned * used_cols,
+                         const unsigned * used_cols_offsets,
+                         const unsigned * row_size,
+                         unsigned wr_offset,
+                         UInt * wr, Mod mod);
 
   private:
     std::unique_ptr<SparseMatrixRow[]> rows_;

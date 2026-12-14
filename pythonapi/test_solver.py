@@ -23,9 +23,9 @@ def testSolve():
     print("- Test passed")
 
 
-def testMaxCol(maxcol,backsubst,keepfullout):
-    print("Test solver max col with inputs: {}, {}, {}"
-          .format(maxcol,backsubst,keepfullout))
+def testMaxCol(maxcol,backsubst,keepfullout,trace):
+    print("Test solver max col with inputs: {}, {}, {}, {}"
+          .format(maxcol,backsubst,keepfullout,trace))
 
     ccs = ["1", "2", "3", "a",
            "7", "3", "-4", "b",
@@ -45,16 +45,16 @@ def testMaxCol(maxcol,backsubst,keepfullout):
     LSolveMarkAndSweepEqs(g,ls)
     LSolveDeleteUnneededEqs(g,ls)
 
+    if trace:
+        LSolveTrace(g)
+
     rec = ReconstructFunction(g)
     print("- Reconstructed: " + str(rec.to_string(params)))
 
 if __name__ == '__main__':
     testSolve()
-    testMaxCol(1,False,True)
-    testMaxCol(2,False,True)
-    testMaxCol(1,True,True)
-    testMaxCol(2,True,True)
-    testMaxCol(1,True,False)
-    testMaxCol(2,True,False)
-    testMaxCol(1,False,False)
-    testMaxCol(2,False,False)
+    for keepfullout in (True, False):
+        for backsubst in (False,True):
+            for maxcol in (1,2):
+                for trace in (True,False):
+                    testMaxCol(maxcol,backsubst,keepfullout,trace)
