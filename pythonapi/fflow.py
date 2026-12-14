@@ -613,8 +613,8 @@ def LSolveHasTrace(graph, node):
     return ret == 1
 
 
-def LSolveDeleteTrace(graph, prime_no=0):
-    return _StatusCheck(_lib.ffLSolveDeleteTrace(graph, prime_no))
+def LSolveDeleteTrace(graph, node):
+    return _StatusCheck(_lib.ffLSolveDeleteTrace(graph, node))
 
 
 def LSolveIsImpossible(graph,node):
