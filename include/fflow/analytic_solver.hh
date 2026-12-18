@@ -131,21 +131,11 @@ namespace fflow {
       std::size_t idx;
     };
 
-    struct Weights {
-      unsigned size;
-      std::unique_ptr<Weight[]> w;
-
-      void from(Weights && w2)
-      {
-        size = w2.size;
-        w = std::move(w2.w);
-      }
-    };
-
     struct RowInfo {
       std::size_t size;
       std::unique_ptr<unsigned[]> cols;
-      std::unique_ptr<Weights[]> w;
+      std::unique_ptr<unsigned[]> w_len;
+      std::unique_ptr<Weight[]> w;
     };
 
     std::vector<RowInfo> rinfo;

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fflow/analytic_solver.hh>
 #include <fflow/graph.hh>
 
@@ -265,18 +266,21 @@ namespace fflow {
     for (unsigned ind=0; ind<nindepeqs; ++ind) {
       std::size_t i = ieq[ind];
       std::size_t row_size = ls.rinfo[i].size;
-      const AnalyticSparseSolverEx::Weights * ws = ls.rinfo[i].w.get();
+      const unsigned * wlen = ls.rinfo[i].w_len.get();
+      const AnalyticSparseSolverEx::Weight * w = ls.rinfo[i].w.get();
+      const AnalyticSparseSolverEx::Weight * w_end = 0;
       const unsigned * cols = ls.rinfo[i].cols.get();
       const unsigned * cols_end = cols + row_size;
-      for (; cols<cols_end; ++ws, ++cols)
+      for (; cols<cols_end; ++cols, ++wlen, w = w_end) {
+        w_end = w + *wlen;
         if ((info[*cols] & LSVar::IS_NON_ZERO)) {
-          const AnalyticSparseSolverEx::Weight * w = ws->w.get();
-          for (unsigned j=0; j<ws->size; ++j, ++w)
+          for (; w<w_end; ++w)
             if (evals_[w->idx] == MISSING_SAMPLES) {
               horner_ratfunmap_mprational(ls.cmap[w->idx], mod, c[w->idx]);
               evals_[w->idx] = 1;
             }
         }
+      }
     }
   }
 
@@ -298,16 +302,16 @@ namespace fflow {
       std::size_t i = ieq[ind];
       needed[i] = true;
       std::size_t row_size = rinfo[i].size;
-      const Weights * weights = rinfo[i].w.get();
+      const unsigned * wlen = rinfo[i].w_len.get();
+      const Weight * w = rinfo[i].w.get();
+      const Weight * w_end = 0;
       const unsigned * cols = rinfo[i].cols.get();
       const unsigned * cols_end = cols + row_size;
-      for (; cols<cols_end; ++weights, ++cols) {
-        const Weight * w = weights->w.get();
-        const Weight * w_end = w + weights->size;
-        for (; w < w_end; ++w) {
-          if (info[*cols] & LSVar::IS_NON_ZERO)
+      for (; cols<cols_end; ++wlen, ++cols, w=w_end) {
+        w_end = w + *wlen;
+        if (info[*cols] & LSVar::IS_NON_ZERO)
+          for (; w < w_end; ++w)
             data.evals_[w->idx] = 1;
-        }
       }
     }
 
@@ -367,15 +371,17 @@ namespace fflow {
 
       const std::size_t row_size = rinfo[i].size;
       const unsigned n_cols = row_size;
-      const Weights * weights = rinfo[i].w.get();
+      const unsigned * wlen = rinfo[i].w_len.get();
+      const Weight * wgt = rinfo[i].w.get();
+      const Weight * wgt_end = 0;
 
       row_res.resize(row_size);
       unsigned non_zero_col = 0;
+      unsigned non_zero_ws = 0;
 
-      for (unsigned oj=0; oj<n_cols; ++oj, ++weights) {
+      for (unsigned oj=0; oj<n_cols; ++oj, wgt = wgt_end) {
         { // NOTE: zero vars have not been checked yet
-          const Weight * wgt = weights->w.get();
-          const Weight * wgt_end = wgt + weights->size;
+          wgt_end = wgt + wlen[oj];
           UInt tot_res = 0;
           for (; wgt < wgt_end; ++wgt) {
             UInt & res = data.evals_[wgt->idx];
@@ -386,8 +392,10 @@ namespace fflow {
             }
             addmul_mod(tot_res, res, xin[wgt->node+1][wgt->el], mod);
           }
-          if (tot_res != 0)
+          if (tot_res != 0) {
             ++non_zero_col;
+            non_zero_ws += wlen[oj];
+          }
           row_res[oj] = tot_res;
         }
       }
@@ -395,17 +403,25 @@ namespace fflow {
       if (non_zero_col != row_size) {
 
         RowInfo & rinf = rinfo[i];
-        std::unique_ptr<Weights[]> new_w(new Weights[non_zero_col]);
+        std::unique_ptr<unsigned[]> new_wlen(new unsigned[non_zero_col]);
+        std::unique_ptr<Weight[]> new_w(new Weight[non_zero_ws]);
         std::unique_ptr<unsigned[]> new_cols(new unsigned[non_zero_col]);
         unsigned oj = 0;
-        for (unsigned j=0; j<row_size; ++j) {
+        const Weight * wgt = rinf.w.get();
+        const Weight * wgt_end = 0;
+        Weight * new_wgt = new_w.get();
+        for (unsigned j=0; j<row_size; ++j, wgt = wgt_end) {
+          wgt_end = wgt + rinf.w_len[j];
           if (row_res[j] != 0) {
             new_cols[oj] = rinf.cols[j];
-            new_w[oj].from(std::move(rinf.w[j]));
+            new_wlen[oj] = rinf.w_len[j];
+            std::copy(wgt, wgt_end, new_wgt);
+            new_wgt += rinf.w_len[j];
             ++oj;
           }
         }
         rinf.cols = std::move(new_cols);
+        rinf.w_len = std::move(new_wlen);
         rinf.w = std::move(new_w);
         rinf.size = non_zero_col;
 
@@ -449,16 +465,16 @@ namespace fflow {
       const std::size_t row_size = rinfo[rows[i]].size;
       const unsigned * cols = rinfo[rows[i]].cols.get();
       const unsigned * cols_end = cols + row_size;
-      const Weights * weights = rinfo[rows[i]].w.get();
+      const Weight * wgt = rinfo[rows[i]].w.get();
+      const unsigned * wgt_len = rinfo[rows[i]].w_len.get();
 
       r.resize(row_size);
       unsigned oj=0;
 
-      for (; cols<cols_end; ++cols, ++weights) {
+      for (; cols<cols_end; ++cols, ++wgt_len) {
         unsigned col = *cols;
+        const Weight * wgt_end = wgt + *wgt_len;
         if (info[col] & LSVar::IS_NON_ZERO) {
-          const Weight * wgt = weights->w.get();
-          const Weight * wgt_end = wgt + weights->size;
           UInt tot_res = 0;
           for (; wgt < wgt_end; ++wgt) {
             UInt & res = data.evals_[wgt->idx];
@@ -475,6 +491,7 @@ namespace fflow {
           r.el(oj).val.set(tot_res);
           ++oj;
         }
+        wgt = wgt_end;
       }
       r.el(oj).col = SparseMatrixRow::END;
       r.resize(oj);
@@ -505,12 +522,12 @@ namespace fflow {
     for (unsigned ind=0; ind<nindepeqs; ++ind) {
       std::size_t i = ieq[ind];
       std::size_t row_size = rinfo[i].size;
-      const Weights * weights = rinfo[i].w.get();
+      const unsigned * w_len = rinfo[i].w_len.get();
+      const Weight * w = rinfo[i].w.get();
       const unsigned * cols = rinfo[i].cols.get();
       const unsigned * cols_end = cols + row_size;
-      for (; cols<cols_end; ++cols, ++weights) {
-        const Weight * w = weights->w.get();
-        const Weight * w_end = w + weights->size;
+      for (; cols<cols_end; ++cols, ++w_len) {
+        const Weight * w_end = w + *w_len;
         for (; w < w_end; ++w) {
           std::size_t idx = w->idx;
           if ((info[*cols] & LSVar::IS_NON_ZERO)
@@ -519,6 +536,7 @@ namespace fflow {
             newalg.evals_[idx] = 1;
           }
         }
+        w = w_end;
       }
     }
 

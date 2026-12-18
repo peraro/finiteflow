@@ -1079,23 +1079,25 @@ extern "C" {
       if (ret != FF_SUCCESS)
         return ret;
 
-      auto & ws = rinf.w;
-      ws.reset(new AnalyticSparseSolverEx::Weights[csize]);
+      auto & wlen = rinf.w_len;
+      wlen.reset(new unsigned[csize]);
+      std::size_t w_size = 0;
       for (unsigned j=0; j<csize; ++j) {
-        auto & w = ws[j];
-        const unsigned n_ws = *n_weights;
-        w.size = n_ws;
-        w.w.reset(new AnalyticSparseSolverEx::Weight[n_ws]);
-        ret = CopyNonZeroIdxElsEx(sys.nparsin.data(), n_in_nodes,
-                                  max_functions,
-                                  non_zero_coeffs, weights, n_ws,
-                                  w.w.get());
-        if (ret != FF_SUCCESS)
-          return ret;
-        non_zero_coeffs += n_ws;
-        ++n_weights;
-        weights += 2*n_ws;
+        w_size += n_weights[j];
+        wlen[j] = n_weights[j];
       }
+
+      auto & ws = rinf.w;
+      ws.reset(new AnalyticSparseSolverEx::Weight[w_size]);
+      ret = CopyNonZeroIdxElsEx(sys.nparsin.data(), n_in_nodes,
+                                max_functions,
+                                non_zero_coeffs, weights, w_size,
+                                ws.get());
+      if (ret != FF_SUCCESS)
+        return ret;
+      non_zero_coeffs += w_size;
+      n_weights += csize;
+      weights += 2*w_size;
 
       non_zero_els += csize;
     }
