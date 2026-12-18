@@ -254,7 +254,7 @@ def _Check(arg):
 def _CheckIter(arg):
     for v in arg:
         if _lib.ffIsError(v):
-            raise to_status[v]()
+            raise _to_status[v]()
     return arg
 
 def _StatusCheck(arg):
@@ -1057,7 +1057,10 @@ def DumpSamplePoints(graph,filename,**kwargs):
 
 def NSamplePointsInFile(filename):
     cfile = _ffi.new("char[]", filename.encode('utf8'))
-    return _Check(_lib.ffNSamplePointsInFile(cfile))
+    ret = _lib.ffNSamplePointsInFile(cfile)
+    if ret == _FF_FAILED:
+        raise FFlowError
+    return ret
 
 def EvaluatePointsInFile(graph,filename,start,n_points,n_threads=0):
     cfile = _ffi.new("char[]", filename.encode('utf8'))
