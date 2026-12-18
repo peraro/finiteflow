@@ -303,12 +303,6 @@ namespace fflow {
                        unsigned npars_out,
                        UIntCache & cache);
 
-  Ret load_evaluations_for_var(const char * filename,
-                               unsigned npars_in,
-                               unsigned npars_out,
-                               UIntCache & cache,
-                               unsigned var);
-
 } // namespace fflow
 
 

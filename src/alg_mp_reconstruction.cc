@@ -674,40 +674,6 @@ namespace fflow {
   }
 
 
-  Ret algorithm_reconstruct_from_evals(const std::string files[],
-                                       unsigned nfiles,
-                                       const char * degs_file,
-                                       unsigned nparsin, unsigned nparsout,
-                                       unsigned idx,
-                                       const UInt shift[],
-                                       const ReconstructionOptions & opt,
-                                       MPReconstructedRatFun & recf)
-  {
-    UIntCache cache;
-    cache.init(nparsin+1);
-
-    unsigned numdeg, dendeg;
-    RatFunVarDegrees vdegs;
-
-    Ret ret = algorithm_load_degree_info_for_var(degs_file, nparsin, nparsout,
-                                                 idx, numdeg, dendeg, vdegs);
-    if (ret == FAILED)
-      return FAILED;
-
-    for (unsigned j=0; j<nfiles; ++j) {
-      ret = load_evaluations_for_var(files[j].c_str(), nparsin, nparsout,
-                                     cache, idx);
-      if (ret == FAILED)
-        return FAILED;
-    }
-
-    ret = algorithm_reconstruct(cache, nparsin, 1, 0,
-                                shift, opt, &vdegs, &numdeg, &dendeg, recf);
-
-    return ret;
-  }
-
-
   Ret algorithm_reconstruct_numeric(const Algorithm & alg,
                                     AlgorithmData * data,
                                     Context * ctxt,

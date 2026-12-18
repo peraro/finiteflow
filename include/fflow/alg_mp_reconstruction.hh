@@ -182,15 +182,6 @@ namespace fflow {
                                     const ReconstructionOptions & opt,
                                     MPRational res[]);
 
-  Ret algorithm_reconstruct_from_evals(const std::string ev_files[],
-                                       unsigned nfiles,
-                                       const char * degs_file,
-                                       unsigned nparsin, unsigned nparsout,
-                                       unsigned idx,
-                                       const UInt shift[],
-                                       const ReconstructionOptions & opt,
-                                       MPReconstructedRatFun & recf);
-
 } // namespace fflow
 
 #endif // FFLOW_ALG_MP_RECONSTRUCTION_HH
