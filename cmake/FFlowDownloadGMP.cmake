@@ -31,6 +31,7 @@ ExternalProject_Add(
     URL ${FFLOW_GMP_URLS}
     PREFIX "${PROJECT_BINARY_DIR}/gmp"
     INSTALL_DIR "${PROJECT_BINARY_DIR}/gmp_install"
+    PATCH_COMMAND cp <SOURCE_DIR>/configfsf.guess <SOURCE_DIR>/config.guess
     CONFIGURE_COMMAND
     <SOURCE_DIR>/configure
     --prefix=<INSTALL_DIR>
