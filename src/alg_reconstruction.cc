@@ -262,11 +262,12 @@ namespace fflow {
         mod = Mod(xin[nparsin]);
       Ret ret = alg.evaluate(ctxt, &xin, mod, alg_data, allxout.get());
 
+      std::copy((*start).get()+nparsin+1,
+                (*start).get()+nparsin+1+flags_size, xout);
+
       if (ret == FAILED) {
         xout[flags_size] = FAILED;
       } else {
-        std::copy((*start).get()+nparsin+1,
-                  (*start).get()+nparsin+1+flags_size, xout);
         unsigned xidx = flags_size;
         for (unsigned j=0; j<nparsout; ++j)
           if (needed.get(j))
@@ -377,6 +378,8 @@ namespace fflow {
     return SUCCESS;
   }
 
+  static const UInt EVALUATIONS_FORMAT_V = 1;
+
   Ret dump_evaluations(const char * filename,
                        unsigned npars_in,
                        unsigned npars_out,
@@ -394,25 +397,32 @@ namespace fflow {
         file.write(reinterpret_cast<char*>(&z), sizeof(UInt));
       };
 
-	dump(npars_in);
+    dump((EVALUATIONS_FORMAT_V << 32) | npars_in);
     dump(npars_out);
     dump(cache.size());
     dump(cache.allocated_uint64());
 
+    const unsigned flags_size = bit_array_u64size(npars_out);
+
     for (const auto xi : cache) {
       for (unsigned i=0; i<npars_in+1; ++i)
         dump(xi.first[i]);
-      for (unsigned i=0; i<npars_out; ++i)
+      for (unsigned i=0; i<flags_size; ++i)
         dump(xi.second[i]);
+      ConstBitArrayView needed(xi.second);
+      unsigned idx=0;
+      for (unsigned i=0; i<npars_out; ++i)
+        if (needed.get(i))
+          dump(xi.second[flags_size+(idx++)]);
     }
 
     return SUCCESS;
   }
 
-  Ret load_evaluations(const char * filename,
-                       unsigned npars_in,
-                       unsigned npars_out,
-                       UIntCache & cache)
+  static Ret load_evaluations_v0(const char * filename,
+                                 unsigned npars_in,
+                                 unsigned npars_out,
+                                 UIntCache & cache)
   {
     std::ifstream file;
     file.open(filename, std::ios::binary);
@@ -455,6 +465,93 @@ namespace fflow {
         if (file.fail())
           return FAILED;
       }
+    }
+
+    return SUCCESS;
+  }
+
+  Ret load_evaluations(const char * filename,
+                       unsigned npars_in,
+                       unsigned npars_out,
+                       UIntCache & cache)
+  {
+    std::ifstream file;
+    file.open(filename, std::ios::binary);
+    if (file.fail())
+      return FAILED;
+
+    auto load = [&file](UInt & z)
+      {
+        file.read(reinterpret_cast<char*>(&z), sizeof(UInt));
+      };
+
+    UInt check_npars_in, check_npars_out, size, alloc_u64, format_v;
+
+    load(check_npars_in);
+    format_v = check_npars_in >> 32;
+    check_npars_in = check_npars_in - (format_v << 32);
+
+    if (!file.fail() && format_v == 0) {
+      file.close();
+      return load_evaluations_v0(filename, npars_in,
+                                 npars_out + bit_array_u64size(npars_out),
+                                 cache);
+    }
+
+    if (file.fail() || format_v != EVALUATIONS_FORMAT_V) {
+      logerr(format("The file '{}' is either not an evaluation file or was "
+                    "created with an incompatible version of FiniteFlow.",
+                    filename));
+      return FAILED;
+    }
+    if (check_npars_in != npars_in)
+      return FAILED;
+
+    load(check_npars_out);
+    if (file.fail() || check_npars_out != npars_out)
+      return FAILED;
+
+    load(size);
+    if (file.fail())
+      return FAILED;
+    load(alloc_u64);
+    if (file.fail())
+      return FAILED;
+    cache.reserve_more(size, alloc_u64);
+
+    const unsigned flags_size = bit_array_u64size(npars_out);
+    std::unique_ptr<UInt[]> tmp_flags(new UInt[flags_size]);
+
+    for (unsigned i=0; i<size; ++i) {
+
+      UInt * xin = cache.get_new_inptr();
+      for (unsigned j=0; j<npars_in+1; ++j) {
+        load(xin[j]);
+        if (file.fail())
+          return FAILED;
+      }
+
+      for (unsigned j=0; j<flags_size; ++j) {
+        load(tmp_flags[j]);
+        if (file.fail())
+          return FAILED;
+      }
+
+      ConstBitArrayView needed(tmp_flags.get());
+      unsigned non_zeroes = bit_array_nonzeroes(needed, npars_out);
+      UInt * xout = cache.new_entry(xin, non_zeroes + flags_size);
+
+      std::copy(tmp_flags.get(), tmp_flags.get()+flags_size, xout);
+      xout += flags_size;
+
+      unsigned idx=0;
+      for (unsigned j=0; j<npars_out; ++j) {
+        if (needed.get(j))
+          load(xout[idx++]);
+        if (file.fail())
+          return FAILED;
+      }
+
     }
 
     return SUCCESS;

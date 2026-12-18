@@ -1446,9 +1446,8 @@ namespace fflow {
       return FAILED;
     const UIntCache & cache = *arec.cache;
 
-    const unsigned flag_size = bit_array_u64size(a.nparsout);
     return ::fflow::dump_evaluations(filename,
-                                     a.nparsin[0], a.nparsout + flag_size,
+                                     a.nparsin[0], a.nparsout,
                                      cache);
   }
 
@@ -1479,11 +1478,9 @@ namespace fflow {
       init_graph_cache_(graphid);
     UIntCache & cache = *arec.cache;
 
-    const unsigned flag_size = bit_array_u64size(a.nparsout);
-
     for (unsigned j=0; j<n_files; ++j) {
       Ret ret = ::fflow::load_evaluations(filename[j],
-                                          a.nparsin[0], a.nparsout + flag_size,
+                                          a.nparsin[0], a.nparsout,
                                           cache);
       if (ret != SUCCESS)
         return ret;
