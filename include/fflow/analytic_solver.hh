@@ -100,6 +100,7 @@ namespace fflow {
   private:
     std::unique_ptr<UInt[]> xp_ = nullptr;
     std::unique_ptr<UInt[]> evals_ = nullptr;
+    std::unique_ptr<UInt[]> matels_ = nullptr;
     UInt this_mod_ = 0;
   };
 
@@ -119,6 +120,11 @@ namespace fflow {
     virtual Ret learn(Context * ctxt,
                       AlgInput xin[], Mod mod, AlgorithmData * data) override;
 
+    std::size_t matels_size() const
+    {
+      return w_off.size() - 1;
+    }
+
   private:
 
     Ret learn_zero_ccs_(Context * ctxt,
@@ -134,13 +140,25 @@ namespace fflow {
     struct RowInfo {
       std::size_t size;
       std::unique_ptr<unsigned[]> cols;
-      std::unique_ptr<unsigned[]> w_len;
-      std::unique_ptr<Weight[]> w;
+      std::unique_ptr<std::size_t[]> matel_idx;
     };
 
     std::vector<RowInfo> rinfo;
+    std::vector<Weight> w;
+    std::vector<std::size_t> w_off;
     std::vector<MPHornerRatFunMap> cmap;
     bool learned_ccs_ = false;
+
+    const Weight * weight_beg(std::size_t idx) const
+    {
+      return w.data() + w_off[idx];
+    }
+
+    const Weight * weight_end(std::size_t idx) const
+    {
+      return w.data() + w_off[idx+1];
+    }
+
   };
 
   inline void
@@ -151,6 +169,12 @@ namespace fflow {
       evals_.reset(new UInt[len]);
     for (unsigned j=0; j<len; ++j)
       evals_[j] = MISSING_SAMPLES;
+
+    std::size_t els_len = ls.matels_size();
+    if (!matels_)
+      matels_.reset(new UInt[els_len]);
+    for (std::size_t j=0; j<els_len; ++j)
+      matels_[j] = MISSING_SAMPLES;
   }
 
 

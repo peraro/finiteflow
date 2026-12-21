@@ -119,7 +119,7 @@ static FFStatus CopyNonZeroIdxElsEx(const unsigned * nparsin,
                                     std::size_t n_elems,
                                     AnalyticSparseSolverEx::Weight * dest)
 {
-  for (unsigned j=0; j<n_elems; ++j, ++dest, weights += 2) {
+  for (std::size_t j=0; j<n_elems; ++j, ++dest, weights += 2) {
     if (elems[j] >= max_els) {
       logerr("Indexes of non-zero coefficients out of bounds");
       return FF_ERROR;
@@ -1029,6 +1029,8 @@ extern "C" {
                                      unsigned n_eqs, unsigned n_vars,
                                      const unsigned * n_non_zero,
                                      const unsigned * non_zero_els,
+                                     const size_t * matel_indexes,
+                                     size_t n_matels,
                                      const unsigned * n_weights,
                                      const unsigned * weights,
                                      const size_t * non_zero_coeffs,
@@ -1079,28 +1081,35 @@ extern "C" {
       if (ret != FF_SUCCESS)
         return ret;
 
-      auto & wlen = rinf.w_len;
-      wlen.reset(new unsigned[csize]);
-      std::size_t w_size = 0;
+      auto & matel_idx = rinf.matel_idx;
+      matel_idx.reset(new std::size_t[csize]);
       for (unsigned j=0; j<csize; ++j) {
-        w_size += n_weights[j];
-        wlen[j] = n_weights[j];
+        if (matel_indexes[j] >= n_matels) {
+          logerr("Indexes of matrix elements out of bounds");
+          return FF_ERROR;
+        }
+        matel_idx[j] = matel_indexes[j];
       }
-
-      auto & ws = rinf.w;
-      ws.reset(new AnalyticSparseSolverEx::Weight[w_size]);
-      ret = CopyNonZeroIdxElsEx(sys.nparsin.data(), n_in_nodes,
-                                max_functions,
-                                non_zero_coeffs, weights, w_size,
-                                ws.get());
-      if (ret != FF_SUCCESS)
-        return ret;
-      non_zero_coeffs += w_size;
-      n_weights += csize;
-      weights += 2*w_size;
-
+      matel_indexes += csize;
       non_zero_els += csize;
+
     }
+
+    auto & w_off = sys.w_off;
+    w_off.resize(n_matels + 1);
+    w_off[0] = 0;
+    for (size_t j=0; j<n_matels; ++j)
+      w_off[j+1] = w_off[j] + n_weights[j];
+    size_t w_size = w_off[n_matels];
+
+    auto & ws = sys.w;
+    ws.resize(w_size);
+    FFStatus ret = CopyNonZeroIdxElsEx(sys.nparsin.data(), n_in_nodes,
+                                       max_functions,
+                                       non_zero_coeffs, weights, w_size,
+                                       ws.data());
+    if (ret != FF_SUCCESS)
+      return ret;
 
     if (needed_vars) {
       sys.init(n_eqs, n_vars, needed_vars, n_needed_vars, data);
@@ -1125,6 +1134,8 @@ extern "C" {
                                         unsigned n_eqs, unsigned n_vars,
                                         const unsigned * n_non_zero,
                                         const unsigned * non_zero_els,
+                                        const size_t * matel_indexes,
+                                        size_t n_matels,
                                         const unsigned * n_weights,
                                         const unsigned * weights,
                                         const FFIdxRatFunList * non_zero_funcs,
@@ -1134,6 +1145,7 @@ extern "C" {
     return ffAlgAnalyticSparseLSolveEx(graph, in_nodes, n_in_nodes,
                                        n_eqs, n_vars,
                                        n_non_zero, non_zero_els,
+                                       matel_indexes, n_matels,
                                        n_weights, weights,
                                        non_zero_funcs->idx.get(),
                                        &non_zero_funcs->rf,

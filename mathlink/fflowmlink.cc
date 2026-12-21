@@ -588,7 +588,7 @@ namespace  {
   {
     Ret ret = SUCCESS;
 
-    long n_rows, two, lcsize;
+    long n_rows, two, lcsize, matel_size;
     int csize;
 
     MLCheckFunction(mlp, "List", &lcsize);
@@ -602,7 +602,6 @@ namespace  {
 
     MLCheckFunction(mlp, "List", &n_rows);
     sys.rinfo.resize(n_rows);
-    std::vector<AnalyticSparseSolverEx::Weight> wr;
     for (int i=0; i<n_rows; ++i) {
       MLCheckFunction(mlp, "List", &two);
       {
@@ -611,36 +610,44 @@ namespace  {
         AnalyticSparseSolverEx::RowInfo & rinf = sys.rinfo[i];
         rinf.size = csize;
         rinf.cols.reset(new unsigned[csize]);
-        rinf.w_len.reset(new unsigned[csize]);
-        wr.clear();
+        rinf.matel_idx.reset(new std::size_t[csize]);
         std::copy(crinfo, crinfo+csize, rinf.cols.get());
         MLReleaseInteger32List(mlp, crinfo, csize);
 
-        MLCheckFunction(mlp, "List", &lcsize);
-        for (unsigned k=0; k<csize; ++k) {
-          int wsizex3;
-          mlint64 * ws;
-          MLGetInteger64List(mlp, &ws, &wsizex3);
-          unsigned wsize = wsizex3/3;
-          rinf.w_len[k] = wsize;
-          for (unsigned wj=0; wj<wsize; ++wj) {
-            AnalyticSparseSolverEx::Weight wn;
-            wn.node = ws[3*wj];
-            wn.el = ws[3*wj+1];
-            wn.idx = ws[3*wj+2];
-            if (ret == SUCCESS &&
-                (wn.node+1 >= n_in_nodes ||
-                 wn.el >= in_nodes_nparsin[wn.node+1])) {
-              logerr("Indexes of weights out of bounds");
-              ret = FAILED;
-            }
-            wr.push_back(wn);
-          }
-          MLReleaseInteger64List(mlp, ws, wsizex3);
-        }
-        rinf.w.reset(new AnalyticSparseSolverEx::Weight[wr.size()]);
-        std::copy(wr.begin(), wr.end(), rinf.w.get());
+        mlint64 * matels;
+        MLGetInteger64List(mlp, &matels, &csize);
+        std::copy(matels, matels+csize, rinf.matel_idx.get());
+        MLReleaseInteger64List(mlp, matels, csize);
+
       }
+    }
+
+    MLCheckFunction(mlp, "List", &matel_size);
+    auto & w_off = sys.w_off;
+    w_off.resize(matel_size + 1);
+    w_off[0] = 0;
+    auto & wr = sys.w;
+    wr.clear();
+    for (std::size_t j=0; j<matel_size; ++j) {
+      int wsizex3;
+      mlint64 * ws;
+      MLGetInteger64List(mlp, &ws, &wsizex3);
+      unsigned wsize = wsizex3/3;
+      w_off[j+1] = w_off[j] + wsize;
+      for (unsigned wj=0; wj<wsize; ++wj) {
+        AnalyticSparseSolverEx::Weight wn;
+        wn.node = ws[3*wj];
+        wn.el = ws[3*wj+1];
+        wn.idx = ws[3*wj+2];
+        if (ret == SUCCESS &&
+            (wn.node+1 >= n_in_nodes ||
+             wn.el >= in_nodes_nparsin[wn.node+1])) {
+          logerr("Indexes of weights out of bounds");
+          ret = FAILED;
+        }
+        wr.push_back(wn);
+      }
+      MLReleaseInteger64List(mlp, ws, wsizex3);
     }
 
     return ret;

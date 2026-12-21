@@ -287,6 +287,8 @@ CheckedInt32List[a_List] := If[TrueQ[And@@((IntegerQ[#] && Abs[#]<=FFInt32Max)&/
 UInt32ListError[a_] := (Message[FF::nouint32list, a]; Throw[$Failed]);
 CheckedUInt32List[a_] := UInt32ListError[a];
 CheckedUInt32List[a_List] := If[TrueQ[And@@((IntegerQ[#] && #>=0 && #<=FFInt32Max)&/@a)], a, UInt32ListError[a]];
+IsUInt32List[_] := False;
+IsUInt32List[a_List] := TrueQ[And@@((IntegerQ[#] && #>=0 && #<=FFInt32Max)&/@a)];
 
 Int64ListError[a_] := (Message[FF::noint64list, a]; Throw[$Failed]);
 CheckedInt64List[a_] := Int64ListError[a];
@@ -832,7 +834,7 @@ RegisterSparseSolverEx[gid_,inputs_,{params_,weights_,eqsin_,vars_,widx_,wpatt_,
 
 RegisterSparseSolverEx[gid_,inputs_,{params_,weights_,eqsin_,vars_,widxin_,wpattin_,pattern_,neededvarsin_,applyfun_}]:=Module[
   {eqs, neededvars, lincoeffs, dummy, position, tointernalw, tointernale, tointernal, uniqueccs, uniquemap,
-   ii, jj, widx, wpatt, wsym},
+   ii, jj, widx, wpatt, wsym, uniqueels, d},
   Catch[
     position = Association[{}];
     Table[position[vars[[ii]]]=ii-1;,{ii,Length[vars]}];
@@ -872,22 +874,28 @@ RegisterSparseSolverEx[gid_,inputs_,{params_,weights_,eqsin_,vars_,widxin_,wpatt
       tmp
     ];
     lincoeffs = tointernale/@eqs;
-    If[!FreeQ[lincoeffs[[;;,2]],Missing["KeyAbsent",_]],
+    If[!FreeQ[lincoeffs,Missing["KeyAbsent",_]],
         Message[FF::badpattern,#[[2]]&/@Union[Cases[lincoeffs,_Missing,Infinity]]]; Throw[$Failed];
     ];
-    If[!AllTrue[lincoeffs[[;;,1]], AllTrue[#,(#[[0]]===List && Length[#]==2)]&],
-        Message[FF::badweqpattern]; Throw[$Failed];
+    If[!AllTrue[Flatten[lincoeffs[[;;,2,;;,1]],2], (IsUInt32List[#-1] && Length[#]==2)&],
+      Message[FF::badweqpattern]; Throw[$Failed];
     ];
     
+    uniqueels = DeleteDuplicates[Join@@lincoeffs[[;;,2]]];
+    uniquemap = Association[{}];
+    Do[uniquemap[uniqueels[[ii]]]=ii-1;,{ii,1,Length[uniqueels]}];
+    lincoeffs[[;;,2]] = Map[uniquemap,lincoeffs[[;;,2]],{2}];
+    Clear[uniquemap];
+    
     tointernal[expr_]:=toFFInternalRatFun[expr,params];
-    uniqueccs = DeleteDuplicates[Flatten[lincoeffs[[;;,2,;;,2]]]];
+    uniqueccs = DeleteDuplicates[Flatten[uniqueels[[;;,2]]]];
     uniquemap = Association[{}];
     Do[uniquemap[uniqueccs[[ii]]]=ii-1;,{ii,1,Length[uniqueccs]}];
     uniqueccs = tointernal/@uniqueccs;
-    lincoeffs[[;;,2,;;,2]] = Map[uniquemap,lincoeffs[[;;,2,;;,2]],{3}];
+    uniqueels[[;;,2]] = Map[uniquemap,uniqueels[[;;,2]],{2}];
     Clear[uniquemap];
-    lincoeffs[[;;,2]] = Map[Inner[Join[#1[[1]]-1,{#2[[1]]}]&,d/@#[[1]],d/@#[[2]],Join,1]&,lincoeffs[[;;,2]],{2}];
-    FFRegisterSparseSolverExImplem[gid,inputs,Length[params],Length[vars],uniqueccs,lincoeffs,position/@neededvars]
+    uniqueels = Map[Inner[Join[#1[[1]]-1,{#2[[1]]}]&,d/@#[[1]],d/@#[[2]],Join,1]&,uniqueels];
+    FFRegisterSparseSolverExImplem[gid,inputs,Length[params],Length[vars],uniqueccs,lincoeffs,uniqueels,position/@neededvars]
   ]
 ];
 

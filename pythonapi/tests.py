@@ -513,19 +513,15 @@ def testLSolverEx():
         w3 = (0,3)
         nonzero_cols = [
             # (w1 * t * x + (w2 * 1/t + w3 * t) * y == (w1))
-            [(0,[w1]), (1,[w2,w3]), (2,[w1])],
+            [(0, [(w1, "t")]), (1, [(w2, "1/t"), (w3, "t")]), (2, [(w1, "1")])],
             # (w1*t - (1)*w2) * y == 0
-            [(1,[w1,w2])],
+            [(1, [(w1, "t"), (w2, "-1")])],
             # (w1 * t * x + (w1*t - (1)*w2) * y == w2)
-            [(0,[w1]), (1,[w1,w2]), (2,[w2])]
+            [(0, [(w1, "t")]), (1, [(w1, "t"), (w2, "-1")]), (2, [(w2, "1")])]
         ]
-        nonzero_ccs = ParseIdxRatFun(
-            ["t"],
-            ("t,1/t,t,1,"+\
-             "t,-1,"+\
-             "t,t,-1,1").split(",")
-        )
-        ls = AlgAnalyticSparseLSolveEx(g,[inp,ws],2,nonzero_cols,nonzero_ccs)
+        nonzero_cols, funcs, weights = ToAnalyticSparseLSolveExInput(nonzero_cols)
+        ls = AlgAnalyticSparseLSolveEx(g,[inp,ws],2,nonzero_cols,
+                                       ParseIdxRatFun(["t"], funcs), weights)
         SetOutputNode(g,ls)
         Learn(g)
         depvars = LSolveDepVars(g, ls)

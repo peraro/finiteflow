@@ -818,8 +818,40 @@ def AlgNodeSparseLSolve(graph, in_node, n_vars,
     return _Check(retc)
 
 
-def AlgAnalyticSparseLSolveEx(graph, in_nodes, n_vars,
-                              non_zero_els, non_zero_coeffs,
+def ToAnalyticSparseLSolveExInput(rows):
+    '''Returns (non_zero_els, unique_el_coeffs, unique_el_weights) as
+    the inputs required by AlgAnalyticSparseLSolveEx.  While
+    non_zero_els and unique_el_weights can be used as they are,
+    unique_el_coeffs is a list of rational functions in the same
+    format given as input and must be converted to an IdxRatFunList.
+
+    Each input row in the list `rows` must have the form:
+      [(col1, [(w1, ratfun1), (w2, ratfun2), ...]), (col2, [...]), ...]
+    where ratfun`i` are rational functions and w`i` are weights.
+
+    '''
+
+    matels_to_idx = dict()
+    unique_matels = list()
+
+    def format_row(r):
+        for (col, cc) in r:
+            cc = tuple(sorted(cc))
+            if not cc in matels_to_idx:
+                matels_to_idx[cc] = len(matels_to_idx)
+                unique_matels.append(cc)
+            yield (col, matels_to_idx[cc])
+
+    out_rows = list(list(format_row(r)) for r in rows)
+    matels_to_idx.clear()
+
+    weights = list(list(w[0] for w in el) for el in unique_matels)
+    ratfuns = list(_Flattened(list(w[1] for w in el) for el in unique_matels))
+    return (out_rows, ratfuns, weights)
+
+
+def AlgAnalyticSparseLSolveEx(graph, in_nodes, n_vars, non_zero_els,
+                              unique_el_coeffs, unique_el_weights,
                               needed_vars = None):
     needed = needed_vars
     if needed is None:
@@ -828,20 +860,22 @@ def AlgAnalyticSparseLSolveEx(graph, in_nodes, n_vars,
     else:
         neededlen = len(needed)
     nonzero_cols = [list(col for col,el in row) for row in non_zero_els]
-    nonzero_wgs = [tuple(tuple(_Flattened(el)) for col,el in row) \
-                   for row in non_zero_els]
-    two_n_wgs = sum(sum(len(y) for y in row) for row in nonzero_wgs)
-    if two_n_wgs != 2*len(non_zero_coeffs):
-        raise ValueError("Inconsistent data for rows or weights.")
-    n_weights = [tuple(len(sub)//2 for sub in row) for row in nonzero_wgs]
+    matel_idx = [tuple(el for col,el in row) for row in non_zero_els]
+    two_n_wgs = sum(sum(len(y) for y in el) for el in unique_el_weights)
+    if two_n_wgs != 2*len(unique_el_coeffs):
+        raise ValueError("Inconsistent data for unique_el_coeffs "
+                         "and unique_el_weights.")
+    n_weights = [len(el) for el in unique_el_weights]
     libfuncall = _lib.ffAlgAnalyticSparseLSolveIdxEx
     retc = libfuncall(graph, in_nodes, len(in_nodes),
                       len(non_zero_els), n_vars,
                       list(len(x) for x in nonzero_cols),
                       list(_Flattened(nonzero_cols)),
+                      list(_Flattened(matel_idx)),
+                      len(unique_el_weights),
                       list(_Flattened(n_weights)),
-                      list(_Flattened(nonzero_wgs)),
-                      non_zero_coeffs._ptr,
+                      list(_Flattened(unique_el_weights)),
+                      unique_el_coeffs._ptr,
                       needed, neededlen)
     return _Check(retc)
 
