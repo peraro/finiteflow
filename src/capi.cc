@@ -526,10 +526,8 @@ extern "C" {
   {
     if (!checkPrimeNo(opt.prime_no))
       return FF_ERROR;
-    if (opt.prime_no) {
-      FFNode node = ffGetOutputNode(graph);
-      if (!session.node_exists(graph, node))
-        return FF_ERROR;
+    FFNode node = ffGetOutputNode(graph);
+    if (session.node_exists(graph, node)) {
       LearningOptions & lopt = session.node(graph, node)->learn_opt;
       lopt.prime_no = opt.prime_no;
     }
