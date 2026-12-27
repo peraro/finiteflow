@@ -461,7 +461,11 @@ def AlgTake(graph, in_nodes, elems):
                                  [x for x in _chain(*elems)],
                                  len(elems)))
 
-def AlgSlice(graph, in_node, begin, end=-1):
+def AlgSlice(graph, in_node, begin, end=None):
+    if (end is not None and end < 0) or begin < 0:
+        raise ValueError("AlgSlice indexes cannot be negative")
+    if end is None:
+        end = -1
     return _Check(_lib.ffAlgSlice(graph, in_node, begin, end))
 
 def AlgAdd(graph, in_nodes):
