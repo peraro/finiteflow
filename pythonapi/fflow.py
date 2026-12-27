@@ -91,7 +91,7 @@ class RatFunList:
     def __len__(self):
         return self.size()
 
-    def nvars(self):
+    def n_vars(self):
         if self._ptr == _ffi.NULL:
             return 0
         return _lib.ffRatFunListNVars(self._ptr)
@@ -125,7 +125,7 @@ class RatFunList:
 
     def _poly_exponents(self,getterms,getexps,idx):
         nterms = _Check(getterms(self._ptr,idx))
-        nv = self.nvars()
+        nv = self.n_vars()
         exps = getexps(self._ptr,idx)
         ret = list(tuple(exps[i*nv: i*nv+nv]) for i in range(nterms))
         _lib.ffFreeMemoryU16(exps)
@@ -172,9 +172,9 @@ class RatFunList:
             return (self.num_monomials(idx), self.den_monomials(idx))
 
     def to_string(self,svars,idx=None):
-        if len(svars) != self.nvars():
+        if len(svars) != self.n_vars():
             raise ValueError("List svars must have the same length as the "
-                             "number of variables self.nvars()")
+                             "number of variables self.n_vars()")
         if idx is None:
             return list(self.to_string(svars,i) for i in range(self.size()))
         else:
@@ -204,7 +204,7 @@ would be effectively equivalent to the list
 but storing the functions [f0,f1,f2] only once.
 
 Note that the builtin len() function and the .size() method return
-the length of the list of indexes.  Use the method .nfunctions() to
+the length of the list of indexes.  Use the method .n_functions() to
 get the list of unique functions instead.
 
     '''
@@ -219,7 +219,7 @@ get the list of unique functions instead.
             return 0
         return _lib.ffIdxRatFunListSize(self._ptr)
 
-    def nfunctions(self):
+    def n_functions(self):
         if self._ptr == _ffi.NULL:
             return 0
         return _lib.ffIdxRatFunListNFunctions(self._ptr)
@@ -227,7 +227,7 @@ get the list of unique functions instead.
     def __len__(self):
         return self.size()
 
-    def nvars(self):
+    def n_vars(self):
         if self._ptr == _ffi.NULL:
             return 0
         return _lib.ffIdxRatFunListNVars(self._ptr)
@@ -294,9 +294,9 @@ def DefaultNThreads():
 def NewGraph():
     return _lib.ffNewGraph()
 
-def NewGraphWithInput(nvars):
+def NewGraphWithInput(n_vars):
     innode = _ffi.new('FFStatus[1]')
-    graph = _lib.ffNewGraphWithInput(nvars, innode)
+    graph = _lib.ffNewGraphWithInput(n_vars, innode)
     return _CheckIter((graph, innode[0]))
 
 @_contextmanager
@@ -320,7 +320,7 @@ def GraphContext():
         DeleteGraph(g)
 
 @_contextmanager
-def GraphContextWithInput(n):
+def GraphContextWithInput(n_vars):
     '''GraphContextWithInput() defines a context that creates a graph
     with an input node using NewGraphWithInput() and automatically
     deletes it at the end of the block (even if an error occurs or an
@@ -334,7 +334,7 @@ def GraphContextWithInput(n):
     See also GraphContext.
 
     '''
-    g,inp = NewGraphWithInput(n)
+    g,inp = NewGraphWithInput(n_vars)
     try:
         yield g,inp
     finally:
@@ -355,8 +355,8 @@ def GetOutputNode(graph):
 def SetOutputNode(graph, node):
     return _StatusCheck(_lib.ffSetOutputNode(graph,node))
 
-def SetGraphInput(graph, nvars):
-    return _Check(_lib.ffSetGraphInput(graph,nvars))
+def SetGraphInput(graph, n_vars):
+    return _Check(_lib.ffSetGraphInput(graph,n_vars))
 
 def GraphNParsOut(graph):
     return _Check(_lib.ffGraphNParsOut(graph))
@@ -380,13 +380,13 @@ def LearnEx(graph,**kwargs):
     opt = _ffi.new("FFLearnOptions *",kwargs)
     return _StatusCheck(_lib.ffLearnEx(graph, opt[0]))
 
-def EvaluateGraph(graph,z,primeno):
+def EvaluateGraph(graph,z,prime_no):
     nparsin = _lib.ffNodeNParsOut(graph,0)
     if _lib.ffIsError(nparsin):
         raise RuntimeError("Graph or input node not available")
     if len(z) != nparsin:
         raise ValueError("Unexpected input length")
-    retc = _lib.ffEvaluateGraph(graph,z,primeno)
+    retc = _lib.ffEvaluateGraph(graph,z,prime_no)
     if retc == _ffi.NULL:
         raise Failed()
     ret = _ffi.unpack(retc,_lib.ffGraphNParsOut(graph))
@@ -577,11 +577,13 @@ def LSolveEqWeight(graph, node, eq_weight):
     return _StatusCheck(_lib.ffLSolveEqWeight(graph, node, eq_weight))
 
 
-def LSolveSparseOutputWithMaxCol(graph, node, maxcol,
-                                 backsubst=True, keepfullout=False):
+def LSolveSparseOutputWithMaxCol(graph, node, max_col,
+                                 back_substitution=True,
+                                 keep_full_output=False):
     return _StatusCheck(_lib.ffLSolveSparseOutputWithMaxCol(graph, node,
-                                                            maxcol, backsubst,
-                                                            keepfullout))
+                                                            max_col,
+                                                            back_substitution,
+                                                            keep_full_output))
 
 
 def LSolveMarkAndSweepEqs(graph, node):
@@ -945,7 +947,7 @@ def SubgraphRecExponents(graph,node,idx=None):
                                 _lib.ffSubgraphRecDenExponents))
 
 
-def NewRatFunList(nvars, allterms):
+def NewRatFunList(n_vars, allterms):
     coeffs = []
     exponents = []
     n_num_terms = []
@@ -960,11 +962,11 @@ def NewRatFunList(nvars, allterms):
         for poly in ratfun:
             for t in poly:
                 coeffs.append(_ffi.new("char[]", t[0].encode('utf8')))
-                if len(t[1]) != nvars:
+                if len(t[1]) != n_vars:
                     raise ValueError("The length of the exponents' list is not "
-                                     + str(nvars))
+                                     + str(n_vars))
                 exponents.extend(t[1])
-    resc = _lib.ffNewRatFunList(nvars, len(allterms), n_num_terms, n_den_terms,
+    resc = _lib.ffNewRatFunList(n_vars, len(allterms), n_num_terms, n_den_terms,
                                 coeffs, exponents)
     if resc == _ffi.NULL:
         raise FFlowError()
@@ -973,12 +975,12 @@ def NewRatFunList(nvars, allterms):
     return res
 
 
-def NewIdxRatFunList(nvars, allterms, indexes = None):
+def NewIdxRatFunList(n_vars, allterms, indexes = None):
     if indexes is None:
         (unique, indexes) = _getUniqueAndIdx(allterms)
     else:
         unique = allterms
-    ret0 = NewRatFunList(nvars, unique)
+    ret0 = NewRatFunList(n_vars, unique)
     return MoveRatFunToIdx(ret0, indexes)
 
 
@@ -986,7 +988,7 @@ def EvaluateRatFunList(rf, z, prime_no):
     if not type(rf) is RatFunList:
         raise TypeError("First argument of EvaluateRatFunList() must be "
                         "a RatFunList")
-    if rf._ptr == _ffi.NULL or rf.nvars() != len(z):
+    if rf._ptr == _ffi.NULL or rf.n_vars() != len(z):
         raise Failed()
     retc = _lib.ffEvaluateRatFunList(rf._ptr, z, prime_no)
     if retc == _ffi.NULL:
@@ -1237,9 +1239,9 @@ def _RatRec(cfun, z, mod):
 def RatRec(z, mod):
     return _RatRec(_lib.ffRatRec, z, mod)
 
-def ParallelRatRec(z, mod, nthreads=0):
+def ParallelRatRec(z, mod, n_threads=0):
     def cfun(zz,mmod,llen):
-        return _lib.ffParallelRatRec(zz,mmod,llen,nthreads)
+        return _lib.ffParallelRatRec(zz,mmod,llen,n_threads)
     return _RatRec(cfun, z, mod)
 
 
@@ -1396,16 +1398,16 @@ def ParallelReconstructDegreeData(graph,**kwargs):
     return degdata
 
 
-def TakeUnique(graph, nodein, nevals=3):
+def TakeUnique(graph, in_node, n_evals=3):
     '''\
-TakeUnique(graph, nodein, nevals=3) returns a tuple
+TakeUnique(graph, in_node, n_evals=3) returns a tuple
 
     (newnode, fromouts)
 
 where `newnode` is the integer id of a newly created node which takes
-`nodein` as input and returns the subset of its unique elements.
+`in_node` as input and returns the subset of its unique elements.
 These are identified via numerical evaluations (their number can be
-changed with the optional argument `nevals`).  The list `fromouts` is
+changed with the optional argument `n_evals`).  The list `fromouts` is
 such that
 ```
     input == list(output[i] for i in fromouts)
@@ -1413,13 +1415,13 @@ such that
 where input/output is the input/output of the new node.
 
     '''
-    SetOutputNode(graph, nodein)
+    SetOutputNode(graph, in_node)
     nout = GraphNParsOut(graph)
     nin = NodeNParsOut(graph,0)
     pmin = PrimeNo(NAvailablePrimes()-1)
     rand = lambda : _randint(123456789123456789, pmin-1)
     evals = list(EvaluateGraph(graph, list(rand() for _ in range(nin)), 0)
-                 for _ in range(nevals))
+                 for _ in range(n_evals))
     evals = list(map(tuple, zip(*evals))) # transpose
     asso = dict()
     outn = 0
@@ -1434,7 +1436,7 @@ where input/output is the input/output of the new node.
             outn += 1
         else:
             fromouts.append(asso[evii])
-    newnode = AlgTake(graph, [nodein], list((0,jj) for jj in outs))
+    newnode = AlgTake(graph, [in_node], list((0,jj) for jj in outs))
     return (newnode, fromouts)
 
 def PositionsInList(shorter_list, longer_list):
