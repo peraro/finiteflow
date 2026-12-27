@@ -93,17 +93,16 @@ evaluation = ff.EvaluateGraph(graph,[123,345,567],0)
 # yourself, but only in reconstructing the analytic expression of its
 # output.  This is easily done with the following command (see also
 # `help(ff.ReconstructFunction)` for a list of allowed options):
-recfun = ff.ReconstructFunction(graph)
-
+#
 # The reconstructed function `recfun` is an opaque object representing
 # a list of functions.  We can check that the reconstruction was
 # successful with:
-if type(recfun) is ff.RatFunList:
+try:
+    recfun = ff.ReconstructFunction(graph)
     print("Successful reconstruction!")
-else:
+except ff.FFlowError as e:
     print("Something went terribly wrong here!")
-    print("- the reconstruction returned: {}".format(recfun))
-    raise ff.FFlowError()
+    raise e
 
 # We may now convert the list of reconstructed functions to a list of
 # strings containing their analytic expression

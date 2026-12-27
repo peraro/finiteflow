@@ -2946,18 +2946,19 @@ extern "C" {
     return ffParallelReconstructUnivariate_(graph, options, results, true);
   }
 
-  char ** ffReconstructNumeric(FFGraph graph, FFRecOptions options)
+  FFStatus ffReconstructNumeric(FFGraph graph, FFRecOptions options,
+                                char *** rec)
   {
     if (!options.max_primes)
       options.max_primes = DEFAULT_MAX_REC_PRIMES;
     ReconstructionOptions opt = toRecOpt(options);
     if (!checkPrimeNo(opt.start_mod))
-      return 0;
+      return FF_ERROR;
 
     Graph * g = session.graph(graph);
 
     if (!g)
-      return 0;
+      return FF_ERROR;
 
     typedef MPRational ResT;
     const unsigned nparsout = g->nparsout;
@@ -2965,8 +2966,14 @@ extern "C" {
 
     Ret ret = session.reconstruct_numeric(graph, res.get(), opt);
 
+    if (ret == MISSING_PRIMES)
+      return FF_MISSING_PRIMES;
+
     if (ret != SUCCESS)
-      return 0;
+      return FF_ERROR;
+
+    if (!rec)
+      return FF_SUCCESS;
 
     char ** ccs = (char **)malloc((nparsout+1) * sizeof(char*));
     std::string strbuff;
@@ -2978,8 +2985,9 @@ extern "C" {
       ccs[j] = writer_to_cstr(w);
     }
     ccs[nparsout] = 0;
+    *rec = ccs;
 
-    return ccs;
+    return FF_SUCCESS;
   }
 
 

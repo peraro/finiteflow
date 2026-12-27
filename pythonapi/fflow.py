@@ -34,45 +34,45 @@ class Success:
     def __eq__(self, other):
         return type(self) is type(other)
     def __repr__(self):
-        return 'fflow.SUCCESS'
+        return 'fflow.Success()'
 
 
 class FFlowError(Exception):
-    def __init__(self):
-        super().__init__("FiniteFlow detected an error "
-                         "(check for any FF_LOG messages).")
+    def __init__(self, msg="FiniteFlow detected an error "
+                 "(check for any FF_LOG messages)."):
+        super().__init__(msg)
     def __eq__(self, other):
         return type(self) is type(other)
     def __repr__(self):
-        return 'fflow.ERROR'
+        return 'fflow.FFlowError()'
 
 
-class MissingPoints(Exception):
-    def __init__(self):
-        super().__init__("Reconstruction failed: MISSING POINTS.")
+class MissingPoints(FFlowError):
+    def __init__(self, msg="Reconstruction failed: MISSING POINTS."):
+        super().__init__(msg)
     def __eq__(self, other):
         return type(self) is type(other)
     def __repr__(self):
-        return 'fflow.MISSING_POINTS'
+        return 'fflow.MissingPoints()'
 
 
-class MissingPrimes(Exception):
-    def __init__(self):
-        super().__init__("Reconstruction failed: MISSING PRIMES.")
+class MissingPrimes(FFlowError):
+    def __init__(self, msg="Reconstruction failed: MISSING PRIMES."):
+        super().__init__(msg)
     def __eq__(self, other):
         return type(self) is type(other)
     def __repr__(self):
-        return 'fflow.MISSING_PRIMES'
+        return 'fflow.MissingPrimes()'
 
 
-class Failed(Exception):
-    def __init__(self):
-        super().__init__("Evaluation or reconstruction failed "
-                         "(check for any FF_LOG messages).")
+class Failed(FFlowError):
+    def __init__(self, msg="Evaluation or reconstruction failed "
+                 "(check for any FF_LOG messages)."):
+        super().__init__(msg)
     def __eq__(self, other):
         return type(self) is type(other)
     def __repr__(self):
-        return 'fflow.FAILED'
+        return 'fflow.Failed()'
 
 
 class RatFunList:
@@ -1004,7 +1004,7 @@ def _ReconstructFunction(cfun, graph, **kwargs):
         ret = RatFunList()
         ret._ptr = res[0]
     else:
-        ret = ret()
+        raise ret()
     return ret
 
 def ReconstructFunction(graph, **kwargs):
@@ -1188,22 +1188,20 @@ def RatExprToRatFunList(expressions,
                               variable_prefix=variable_prefix,
                               n_vars=n_vars)
         SetOutputNode(g,node)
-        rec = ReconstructFunction(g,**kwargs)
-        if type(rec) is RatFunList:
-            return rec
-        else:
-            raise rec
+        return ReconstructFunction(g,**kwargs)
 
 
 def ReconstructNumeric(graph, **kwargs):
     nparsout = GraphNParsOut(graph)
     recopt = _ffi.new("FFRecOptions *",kwargs)
-    retc = _lib.ffReconstructNumeric(graph,recopt[0])
-    if retc == _ffi.NULL:
-        raise Failed()
-    ret = list(_ffi.string(retc[i]).decode() for i in range(nparsout))
-    _lib.ffFreeCStrArray(retc)
-    return ret
+    rec = _ffi.new('char**[1]')
+    retc = _to_status[_lib.ffReconstructNumeric(graph,recopt[0],rec)]
+    if retc is Success:
+        ret = list(_ffi.string(rec[0][i]).decode() for i in range(nparsout))
+        _lib.ffFreeCStrArray(rec[0])
+        return ret
+    else:
+        raise retc()
 
 def ChineseRemainder(z1, mod1, z2, mod2):
     length = len(z1)
@@ -1369,8 +1367,6 @@ def ParallelReconstructDegreeData(graph,**kwargs):
         sub = AlgSimpleSubgraph(g,[lin],graph)
         SetOutputNode(g,sub)
         res = ParallelReconstructUnivariateMod(g,**kwargs)
-        if not type(res) is RatFunList:
-            return res
         for j in range(nparsout):
             numexp = res.num_exponents(j)
             if len(numexp) == 0:
@@ -1387,8 +1383,6 @@ def ParallelReconstructDegreeData(graph,**kwargs):
             sub = AlgSimpleSubgraph(g,[lin],graph)
             SetOutputNode(g,sub)
             res = ParallelReconstructUnivariateMod(g,**kwargs)
-            if not type(res) is RatFunList:
-                return res
             for j in range(nparsout):
                 numexp = res.num_exponents(j)
                 if len(numexp) == 0:

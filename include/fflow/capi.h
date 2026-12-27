@@ -648,10 +648,11 @@ extern "C" {
                                               FFRecOptions options,
                                               FFRatFunList ** results);
 
-  // On success, it returns a null-terminated list of null-terminated
-  // strings representing the reconstructed rational numbers.  The
-  // returned list can be freed using ffFreeCStrArray.
-  char ** ffReconstructNumeric(FFGraph graph, FFRecOptions options);
+  // On success, `*rec` is assigned to a null-terminated list of
+  // null-terminated strings representing the reconstructed rational
+  // numbers.  The returned list can be freed using ffFreeCStrArray.
+  FFStatus ffReconstructNumeric(FFGraph graph, FFRecOptions options,
+                                char *** rec);
 
   // Tools for custom reconstruction algorithms
   char ** ffChineseRemainder(const FFCStr * z1, FFCStr mod1,

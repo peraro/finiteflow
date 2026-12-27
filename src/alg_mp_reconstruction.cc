@@ -647,6 +647,9 @@ namespace fflow {
     else
       ret = rec.reconstruct(sampledfun, mod);
 
+    if (ret == FAILED)
+      ret = algorithm_get_rec_fail_status(sampledfun.missing_mods(), opt);
+
     if (ret == SUCCESS)
       recf = std::move(rec.getFunction());
 
@@ -731,7 +734,7 @@ namespace fflow {
           return SUCCESS;
 
         if (ip==max_primes)
-          return FAILED;
+          return MISSING_PRIMES;
 
         // merge
         chinese_remainder_coeffs(totmod, mod.n(), c1, c2, totmod);
