@@ -2596,8 +2596,12 @@ extern "C" {
     if (a.nparsin[0] < 1)
       return FAILED;
 
-    if (a.nparsin[0] == 1)
-      return session.reconstruct_univariate(graphid, res, opt);
+    if (a.nparsin[0] == 1) {
+      if (mod)
+        return session.reconstruct_univariate_mod(graphid, res, opt);
+      else
+        return session.reconstruct_univariate(graphid, res, opt);
+    }
 
     const unsigned max_primes = mod ? 1 : opt.max_primes;
 
