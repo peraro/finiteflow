@@ -1665,7 +1665,8 @@ namespace fflow {
     return final_ret;
   }
 
-  Ret Session::set_up_to_rec_(unsigned id, std::vector<unsigned> & to_rec)
+  Ret Session::set_up_to_rec_(unsigned id, std::vector<unsigned> & to_rec,
+                              bool mod)
   {
     if (!graph_can_be_evaluated(id))
       return FAILED;
@@ -1676,6 +1677,9 @@ namespace fflow {
       return FAILED;
     }
     Graph::AlgRecData & arec = a.rec_data();
+
+    if (mod)
+      arec.completed_.reset();
 
     if (!arec.completed_.get()) {
       arec.recratfun_.reset(new MPReconstructedRatFun[a.nparsout]);
@@ -1719,7 +1723,7 @@ namespace fflow {
   {
     Mod mod(prime_no(opt.start_mod));
     std::vector<unsigned> to_rec;
-    if (set_up_to_rec_(id, to_rec) != SUCCESS)
+    if (set_up_to_rec_(id, to_rec, true) != SUCCESS)
       return FAILED;
     Ret ret = reconstruct_mod_(id, 0, 1, to_rec, opt, mod);
     if (ret == SUCCESS)
@@ -1819,7 +1823,7 @@ namespace fflow {
       return FAILED;
 
     std::vector<unsigned> to_rec;
-    if (set_up_to_rec_(graphid, to_rec) != SUCCESS)
+    if (set_up_to_rec_(graphid, to_rec, true) != SUCCESS)
       return FAILED;
 
     if (!graphs_[graphid]->rec_data_->cache.get()) {
@@ -1957,7 +1961,7 @@ namespace fflow {
       return FAILED;
 
     if (a.nparsin[0] == 1)
-      return reconstruct_univariate(graphid, res, opt);
+      return reconstruct_univariate_mod(graphid, res, opt);
 
     Ret ret = parallel_all_degrees(graphid, nthreads, opt);
     if (ret != SUCCESS)

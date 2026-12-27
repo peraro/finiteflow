@@ -475,7 +475,8 @@ namespace fflow {
     void gen_sample_points_(unsigned graphid, SamplePointsVector & samples,
                             const ReconstructionOptions & opt);
 
-    Ret set_up_to_rec_(unsigned id, std::vector<unsigned> & to_rec);
+    Ret set_up_to_rec_(unsigned id, std::vector<unsigned> & to_rec,
+                       bool mod=false);
     void move_rec_(unsigned id, MPReconstructedRatFun res[]);
 
     Ret reconstruct_(unsigned graphid,
