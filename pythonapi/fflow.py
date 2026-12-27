@@ -732,6 +732,7 @@ def MoveRatFunToIdx(ratfunlist, indexes):
         raise FFlowError()
     ret = IdxRatFunList()
     ret._ptr = retc
+    funl._ptr = _ffi.NULL
     return ret
 
 

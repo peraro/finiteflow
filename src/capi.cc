@@ -326,6 +326,25 @@ namespace {
     return SUCCESS;
   }
 
+  bool checkPrimeNo(unsigned i)
+  {
+    if (i >= BIG_UINT_PRIMES_SIZE) {
+      logerr("Prime number out of bounds");
+      return false;
+    }
+    return true;
+  }
+
+  template <typename RF>
+  bool nonNullRatFun(const RF * rf)
+  {
+    if (!rf) {
+      logerr("The provided rational function list is NULL");
+      return false;
+    }
+    return true;
+  }
+
 } // namespace
 
 
@@ -505,6 +524,8 @@ extern "C" {
 
   FFStatus ffLearnEx(FFGraph graph, FFLearnOptions opt)
   {
+    if (!checkPrimeNo(opt.prime_no))
+      return FF_ERROR;
     if (opt.prime_no) {
       FFNode node = ffGetOutputNode(graph);
       if (!session.node_exists(graph, node))
@@ -843,6 +864,9 @@ extern "C" {
                                    const unsigned * needed_vars,
                                    unsigned n_needed_vars)
   {
+    if (!nonNullRatFun(rat_functions))
+      return FF_ERROR;
+
     typedef AnalyticSparseSolverData Data;
     std::unique_ptr<AnalyticSparseSolver> algptr(new AnalyticSparseSolver());
     std::unique_ptr<Data> dataptr(new Data());
@@ -872,6 +896,8 @@ extern "C" {
         return ret;
       ret = CopyNonZeroIdxEls(max_functions, non_zero_coeffs, csize,
                               rinf.idx.get());
+      if (ret != FF_SUCCESS)
+        return ret;
       non_zero_els += csize;
       non_zero_coeffs += csize;
     }
@@ -905,6 +931,8 @@ extern "C" {
                                       const unsigned * needed_vars,
                                       unsigned n_needed_vars)
   {
+    if (!nonNullRatFun(non_zero_functions))
+      return FF_ERROR;
     return ffAlgAnalyticSparseLSolve(graph, in_node, n_eqs, n_vars,
                                      n_non_zero, non_zero_els,
                                      non_zero_functions->idx.get(),
@@ -947,6 +975,8 @@ extern "C" {
         return ret;
       ret = CopyNonZeroIdxEls(n_rat_coeffs, non_zero_coeffs, csize,
                               rinf.idx.get());
+      if (ret != FF_SUCCESS)
+        return ret;
       non_zero_els += csize;
       non_zero_coeffs += csize;
     }
@@ -1038,6 +1068,9 @@ extern "C" {
                                      const unsigned * needed_vars,
                                      unsigned n_needed_vars)
   {
+    if (!nonNullRatFun(rat_functions))
+      return FF_ERROR;
+
     typedef AnalyticSparseSolverExData Data;
     std::unique_ptr<AnalyticSparseSolverEx> algptr(new AnalyticSparseSolverEx());
     std::unique_ptr<Data> dataptr(new Data());
@@ -1142,6 +1175,8 @@ extern "C" {
                                         const unsigned * needed_vars,
                                         unsigned n_needed_vars)
   {
+    if (!nonNullRatFun(non_zero_funcs))
+      return FF_ERROR;
     return ffAlgAnalyticSparseLSolveEx(graph, in_nodes, n_in_nodes,
                                        n_eqs, n_vars,
                                        n_non_zero, non_zero_els,
@@ -1790,6 +1825,9 @@ extern "C" {
 
   FFStatus ffLSolveTrace(FFGraph graph, unsigned prime_no)
   {
+    if (!checkPrimeNo(prime_no))
+      return FF_ERROR;
+
     FFNode node = ffGetOutputNode(graph);
     if (ffIsError(node))
       return node;
@@ -2031,16 +2069,18 @@ extern "C" {
 
   unsigned ffRatFunListSize(const FFRatFunList * rf)
   {
-    return rf->n_functions;
+    return rf ? rf->n_functions : 0;
   }
 
   unsigned ffRatFunListNVars(const FFRatFunList * rf)
   {
-    return rf->n_vars;
+    return rf ? rf->n_vars : 0;
   }
 
   FFStatus ffRatFunToJSON(const FFRatFunList * rf, const char * file)
   {
+    if (!nonNullRatFun(rf))
+      return FF_ERROR;
     Ret ret = json_write_ratfun(file, rf->rf.get(),
                                 rf->n_functions, rf->n_vars);
     if (ret != SUCCESS)
@@ -2056,17 +2096,17 @@ extern "C" {
 
   unsigned ffIdxRatFunListSize(const FFIdxRatFunList * rf)
   {
-    return rf->n_indexes;
+    return rf ? rf->n_indexes : 0;
   }
 
   unsigned ffIdxRatFunListNFunctions(const FFIdxRatFunList * rf)
   {
-    return rf->rf.n_functions;
+    return rf ? rf->rf.n_functions : 0;
   }
 
   unsigned ffIdxRatFunListNVars(const FFIdxRatFunList * rf)
   {
-    return rf->rf.n_vars;
+    return rf ? rf->rf.n_vars : 0;
   }
 
 
@@ -2075,6 +2115,9 @@ extern "C" {
                                       const size_t * idx, size_t n_indexes)
 
   {
+    if (!rf)
+      return 0;
+
     FFIdxRatFunList * ret = new FFIdxRatFunList();
     ret->rf.n_functions = rf->n_functions;
     ret->rf.n_vars = rf->n_vars;
@@ -2092,6 +2135,7 @@ extern "C" {
 
     ret->rf.rf = std::move(rf->rf);
     rf->n_functions = 0;
+    ffFreeRatFun(rf);
     return ret;
 
   fail:
@@ -2185,14 +2229,14 @@ extern "C" {
 
   unsigned ffRatFunNumNTerms(const FFRatFunList * rf, unsigned idx)
   {
-    if (idx >= rf->n_functions)
+    if (!rf || idx >= rf->n_functions)
       return FF_ERROR;
     return rf->rf[idx].numerator().size();
   }
 
   unsigned ffRatFunDenNTerms(const FFRatFunList * rf, unsigned idx)
   {
-    if (idx >= rf->n_functions)
+    if (!rf || idx >= rf->n_functions)
       return FF_ERROR;
     return rf->rf[idx].denominator().size();
   }
@@ -2217,7 +2261,7 @@ extern "C" {
 
   char ** ffRatFunNumCoeffs(const FFRatFunList * rf, unsigned idx)
   {
-    if (idx >= rf->n_functions)
+    if (!rf || idx >= rf->n_functions)
       return 0;
     const MPReconstructedPoly & poly = rf->rf[idx].numerator();
     return ffRatNumRatPolyCoeff(poly);
@@ -2225,7 +2269,7 @@ extern "C" {
 
   char ** ffRatFunDenCoeffs(const FFRatFunList * rf, unsigned idx)
   {
-    if (idx >= rf->n_functions)
+    if (!rf || idx >= rf->n_functions)
       return 0;
     const MPReconstructedPoly & poly = rf->rf[idx].denominator();
     return ffRatNumRatPolyCoeff(poly);
@@ -2233,7 +2277,7 @@ extern "C" {
 
   uint16_t * ffRatFunNumExponents(const FFRatFunList * rf, unsigned idx)
   {
-    if (idx >= rf->n_functions)
+    if (!rf || idx >= rf->n_functions)
       return 0;
     const MPReconstructedPoly & poly = rf->rf[idx].numerator();
     return ffRatNumRatPolyExps(poly);
@@ -2241,7 +2285,7 @@ extern "C" {
 
   uint16_t * ffRatFunDenExponents(const FFRatFunList * rf, unsigned idx)
   {
-    if (idx >= rf->n_functions)
+    if (!rf || idx >= rf->n_functions)
       return 0;
     const MPReconstructedPoly & poly = rf->rf[idx].denominator();
     return ffRatNumRatPolyExps(poly);
@@ -2281,7 +2325,7 @@ extern "C" {
   char * ffRatFunToStr(const FFRatFunList * rf, unsigned idx,
                        const FFCStr * vars)
   {
-    if (idx >= rf->n_functions)
+    if (!rf || idx >= rf->n_functions)
       return 0;
 
     MemoryWriter w;
@@ -2309,13 +2353,24 @@ extern "C" {
   }
 
 
+  // This frees `rf` also if ffMoveRatFunToIdx fails
+  static FFIdxRatFunList * cmove_ratfun_to_idx(FFRatFunList * rf,
+                                               const size_t * idx,
+                                               size_t n_indexes)
+  {
+    FFIdxRatFunList * ret = ffMoveRatFunToIdx(rf, idx, n_indexes);
+    if (!ret)
+      ffFreeRatFun(rf);
+    return ret;
+  }
+
   FFIdxRatFunList * ffParseIdxRatFun(FFCStr * vars, unsigned n_vars,
                                      FFCStr * inputs, size_t n_functions,
                                      const size_t * idx,
                                      size_t n_indexes)
   {
     FFRatFunList * rf = ffParseRatFun(vars, n_vars, inputs, n_functions);
-    return ffMoveRatFunToIdx(rf, idx, n_indexes);
+    return cmove_ratfun_to_idx(rf, idx, n_indexes);
   }
 
   FFIdxRatFunList * ffParseIdxRatFunEx(FFCStr * vars, unsigned n_vars,
@@ -2327,7 +2382,7 @@ extern "C" {
   {
     FFRatFunList * rf = ffParseRatFunEx(vars, n_vars, inputs, input_strlen,
                                         n_functions);
-    return ffMoveRatFunToIdx(rf, idx, n_indexes);
+    return cmove_ratfun_to_idx(rf, idx, n_indexes);
   }
 
 
@@ -2342,13 +2397,16 @@ extern "C" {
     FFRatFunList * rf = ffNewRatFunList(n_vars, n_functions,
                                         n_num_terms, n_den_terms,
                                         coefficients, exponents);
-    return ffMoveRatFunToIdx(rf, idx, n_indexes);
+    return cmove_ratfun_to_idx(rf, idx, n_indexes);
   }
 
 
   FFNode ffAlgRatFunEval(FFGraph graph, FFNode in_node,
                          const FFRatFunList * rf)
   {
+    if (!nonNullRatFun(rf))
+      return FF_ERROR;
+
     typedef AnalyticFunctionData Data;
     std::unique_ptr<AnalyticFunction> algptr(new AnalyticFunction());
     std::unique_ptr<Data> data(new Data());
@@ -2381,6 +2439,9 @@ extern "C" {
                                    FFNode vars_node,
                                    const FFRatFunList * rf)
   {
+    if (!nonNullRatFun(rf))
+      return FF_ERROR;
+
     typedef FunctionFromCoeffsData Data;
     std::unique_ptr<FunctionFromCoeffs> algptr(new FunctionFromCoeffs());
     std::unique_ptr<Data> data(new Data());
@@ -2446,7 +2507,7 @@ extern "C" {
   FFUInt * ffEvaluateRatFunList(const FFRatFunList * rf,
                                 const FFUInt * input, unsigned prime_no)
   {
-    if (prime_no >= BIG_UINT_PRIMES_SIZE)
+    if (!nonNullRatFun(rf) || !checkPrimeNo(prime_no))
       return 0;
 
     Mod mod(BIG_UINT_PRIMES[prime_no]);
@@ -2577,6 +2638,8 @@ extern "C" {
                                   RecMode_ rec_mode,
                                   const unsigned * deg_data = nullptr)
   {
+    if (!checkPrimeNo(options.start_mod))
+      return FF_ERROR;
     if (!options.max_primes)
       options.max_primes = DEFAULT_MAX_REC_PRIMES;
     ReconstructionOptions opt = toRecOpt(options);
@@ -2595,7 +2658,7 @@ extern "C" {
     switch (rec_mode) {
     case REC_FULL:
       ret = funrec_implem(graph, res.get(), options.n_threads, opt,
-                          deg_data, false);
+                          deg_data, false, options.min_primes);
       break;
 
     case REC_MOD:
@@ -2684,6 +2747,8 @@ extern "C" {
   unsigned * ffAllDegrees(FFGraph graph, FFRecOptions options)
   {
     ReconstructionOptions opt = toRecOpt(options);
+    if (!checkPrimeNo(options.start_mod))
+      return 0;
 
     Ret ret = session.parallel_all_degrees(graph, options.n_threads, opt);
     if (ret != SUCCESS)
@@ -2752,6 +2817,8 @@ extern "C" {
                               FFRecOptions options)
   {
     ReconstructionOptions opt = toRecOpt(options);
+    if (!checkPrimeNo(options.start_mod))
+      return FF_ERROR;
     Ret ret = session.dump_sample_points(graph, opt, filename);
     if (ret != SUCCESS)
       return FF_ERROR;
@@ -2789,6 +2856,8 @@ extern "C" {
   {
     unsigned n_threads = options.n_threads;
     ReconstructionOptions opt = toRecOpt(options);
+    if (!checkPrimeNo(opt.start_mod))
+      return FF_ERROR;
 
     Ret ret = session.parallel_sample(graph, n_threads, opt);
 
@@ -2878,6 +2947,8 @@ extern "C" {
     if (!options.max_primes)
       options.max_primes = DEFAULT_MAX_REC_PRIMES;
     ReconstructionOptions opt = toRecOpt(options);
+    if (!checkPrimeNo(opt.start_mod))
+      return 0;
 
     Graph * g = session.graph(graph);
 
@@ -3293,6 +3364,8 @@ extern "C" {
                              const size_t * non_zero_coeffs,
                              const FFRatFunList * rat_functions)
   {
+    if (!nonNullRatFun(rat_functions))
+      return FF_ERROR;
     Ret ret = json_write_sparse_eqs(file,
                                     rat_functions->rf.get(),
                                     rat_functions->n_functions,
@@ -3310,6 +3383,8 @@ extern "C" {
                                 const unsigned * non_zero_els,
                                 const FFIdxRatFunList * non_zero_functions)
   {
+    if (!nonNullRatFun(non_zero_functions))
+      return FF_ERROR;
     Ret ret = json_write_sparse_eqs(file,
                                     non_zero_functions->rf.rf.get(),
                                     non_zero_functions->rf.n_functions,
@@ -3344,6 +3419,9 @@ extern "C" {
                                   const unsigned * needed_vars,
                                   unsigned n_needed_vars)
   {
+    if (!nonNullRatFun(rat_functions))
+      return FF_ERROR;
+
     typedef AnalyticDenseSolverData Data;
     std::unique_ptr<AnalyticDenseSolver> algptr(new AnalyticDenseSolver());
     std::unique_ptr<Data> dataptr(new Data());

@@ -194,7 +194,8 @@ extern "C" {
 
   // You need to call this any time you modify the `mutable_data` in a
   // way that invalidates it.  This call will purge any existing copy
-  // of the cloned algorithm data for that node.
+  // of the cloned algorithm data for that node, as well as any cached
+  // evaluation for the graph.
   void ffInvalidateMutableData(FFGraph graph, FFNode node);
 
 

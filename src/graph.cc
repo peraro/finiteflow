@@ -223,7 +223,7 @@ namespace fflow {
       if (!n.get())
         continue;
       unsigned nodeid = n->id();
-      if (marked_only && !mark_nodes_[nodeid])
+      if (marked_only && !node_is_marked_(nodeid))
         continue;
       for (auto inputid : n->inputs_) {
         out.push_back(inputid);
@@ -255,7 +255,7 @@ namespace fflow {
       if (!n.get())
         continue;
       unsigned nodeid = n->id();
-      if (marked_only && !mark_nodes_[nodeid])
+      if (marked_only && !node_is_marked_(nodeid))
         continue;
       out.push_back(nodeid);
     }
@@ -694,8 +694,13 @@ namespace fflow {
     Graph * graph = graphs_[graphid].get();
     ENSURE_G_MUTABLE(*graph);
 
+    if (!graph->out_node()) {
+      logerr("You cannot prune a graph without an output node.");
+      return ALG_NO_ID;
+    }
+
     for (auto & node : graph->nodes_) {
-      if (!graph->mark_nodes_[node->id()])
+      if (node.get() && node->id() && !graph->node_is_marked_(node->id()))
         graph->delete_node_(node->id(), true);
     }
 
@@ -798,6 +803,7 @@ namespace fflow {
 
     const LearningOptions & opt = node->learn_opt;
 
+    graph.invalidate_reconstruction_cache();
     Ret ret = graph.learn_all(&ctxt_, Mod(BIG_UINT_PRIMES[opt.prime_no]),
                               ctxt_.graph_data(graphid),
                               opt.n_singular);

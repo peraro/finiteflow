@@ -191,7 +191,7 @@ namespace fflow {
     }
     bool node_is_marked_(unsigned id) const
     {
-      return mark_nodes_[id];
+      return id < mark_nodes_.size() && mark_nodes_[id];
     }
 
     void mark_node_and_deps_(unsigned id);

@@ -548,8 +548,9 @@ extern "C" {
   unsigned ffIdxRatFunListNVars(const FFIdxRatFunList * rf);
   void ffFreeIdxRatFun(FFIdxRatFunList * rf);
 
-  // When successful, this invalidates the input rf and creates a
-  // `FFIdxRatFunList` from it, using the provided list of indexes.
+  // When successful, this frees the input rf (`ffFreeRatFun` must not
+  // be called afterwards for rf) and creates a `FFIdxRatFunList` from
+  // it, using the provided list of indexes.
   FFIdxRatFunList * ffMoveRatFunToIdx(FFRatFunList * rf,
                                       const size_t * idx, size_t n_indexes);
 

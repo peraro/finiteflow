@@ -232,6 +232,7 @@ extern "C" {
   void ffInvalidateMutableData(FFGraph graph, FFNode node)
   {
     session.invalidate_subctxt_alg_data(graph, node);
+    session.invalidate_reconstruction_cache(graph);
   }
 
   void * ffNativeSharedData(FFGraph graph, FFNode node)
