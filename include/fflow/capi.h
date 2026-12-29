@@ -554,6 +554,19 @@ extern "C" {
   FFIdxRatFunList * ffMoveRatFunToIdx(FFRatFunList * rf,
                                       const size_t * idx, size_t n_indexes);
 
+  // Returns a copy of the list of unique rational functions of rf.
+  // Free it using ffFreeRatFun.
+  FFRatFunList * ffIdxRatFunListFunctions(const FFIdxRatFunList * rf);
+
+  // Returns a copy of the list of indexes of rf.  Free it using
+  // ffFreeMemoryU64 (even if the length of the list is zero).
+  FFUInt * ffIdxRatFunListIndexes(const FFIdxRatFunList * rf);
+
+  // Same as above, but writes the list into the provided `out` array.
+  // Its length must be at least ffIdxRatFunListSize(rf).
+  FFStatus ffIdxRatFunListIndexesInto(const FFIdxRatFunList * rf,
+                                      FFUInt * out);
+
 
   // This uses a simple and limited parser of rational functions:
   // - functions must be collected under common denominator

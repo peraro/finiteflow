@@ -2108,6 +2108,56 @@ extern "C" {
   }
 
 
+  FFRatFunList * ffIdxRatFunListFunctions(const FFIdxRatFunList * rf)
+  {
+    if (!nonNullRatFun(rf))
+      return 0;
+
+    FFRatFunList * res = new FFRatFunList();
+
+    size_t n = res->n_functions = rf->rf.n_functions;
+    res->n_vars = rf->rf.n_vars;
+    res->rf.reset(new MPReconstructedRatFun[n]);
+
+    const MPReconstructedRatFun * rfin = rf->rf.rf.get();
+    std::copy(rfin, rfin + n, res->rf.get());
+
+    return res;
+  }
+
+  FFStatus ffIdxRatFunListIndexesInto(const FFIdxRatFunList * rf,
+                                      FFUInt * out)
+  {
+    if (!nonNullRatFun(rf))
+      return FF_ERROR;
+
+    size_t n = rf->n_indexes;
+    const size_t * idx = rf->idx.get();
+
+    std::copy(idx, idx+n, out);
+    return FF_SUCCESS;
+  }
+
+  FFUInt * ffIdxRatFunListIndexes(const FFIdxRatFunList * rf)
+  {
+    if (!nonNullRatFun(rf))
+      return 0;
+
+    // Always allocate something, since NULL signals an error, not an
+    // empty list
+    size_t n_indexes = std::max(ffIdxRatFunListSize(rf), unsigned(1));
+    FFUInt * out = (FFUInt *)malloc(n_indexes * sizeof(*out));
+
+    Ret ret = ffIdxRatFunListIndexesInto(rf, out);
+    if (ret != SUCCESS) {
+      free(out);
+      return 0;
+    }
+
+    return out;
+  }
+
+
 
   FFIdxRatFunList * ffMoveRatFunToIdx(FFRatFunList * rf,
                                       const size_t * idx, size_t n_indexes)

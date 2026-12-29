@@ -83,6 +83,11 @@ class RatFunList:
     def __del__(self):
         _lib.ffFreeRatFun(self._ptr)
 
+    def __reduce__(self):
+        if self._ptr == _ffi.NULL:
+            return (RatFunList, ())
+        return (NewRatFunList, (self.n_vars(), self.monomials()))
+
     def size(self):
         if self._ptr == _ffi.NULL:
             return 0
@@ -214,6 +219,11 @@ get the list of unique functions instead.
     def __del__(self):
         _lib.ffFreeIdxRatFun(self._ptr)
 
+    def __reduce__(self):
+        if self._ptr == _ffi.NULL:
+            return (IdxRatFunList, ())
+        return (MoveRatFunToIdx, (self.functions(), self.indexes()))
+
     def size(self):
         if self._ptr == _ffi.NULL:
             return 0
@@ -232,6 +242,24 @@ get the list of unique functions instead.
             return 0
         return _lib.ffIdxRatFunListNVars(self._ptr)
 
+    def functions(self):
+        '''Returns a copy of the list of unique rational functions it
+        wraps.'''
+        cptr = _lib.ffIdxRatFunListFunctions(self._ptr)
+        if cptr == _ffi.NULL:
+            raise FFlowError()
+        ret = RatFunList()
+        ret._ptr = cptr
+        return ret
+
+    def indexes(self):
+        '''Returns the list of indexes.'''
+        retc = _lib.ffIdxRatFunListIndexes(self._ptr)
+        if retc == _ffi.NULL:
+            raise FFlowError()
+        ret = _ffi.unpack(retc, self.size())
+        _lib.ffFreeMemoryU64(retc)
+        return ret
 
 
 _to_status = {

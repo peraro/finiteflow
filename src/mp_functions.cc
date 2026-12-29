@@ -11,14 +11,12 @@ namespace fflow {
 
     std::size_t newsize = oth.monomials_.size();
     monomials_.resize(newsize);
-    cq_.resize(newsize);
-    cz_.resize(newsize);
 
-    for (std::size_t i = 0; i<newsize; ++i) {
+    for (std::size_t i = 0; i<newsize; ++i)
       monomials_[i] = op_.copy(oth.monomials_[i]);
-      cq_[i] = oth.cq_[i];
-      cz_[i] = oth.cz_[i];
-    }
+
+    cq_ = oth.cq_;
+    cz_ = oth.cz_;
   }
 
 
